@@ -1,0 +1,5 @@
+# Local env files (never commit credentials)
+.env
+.env.*
+!.env.example
+.DS_Store
