@@ -11,7 +11,7 @@ These are non-negotiable. Follow them before writing any integration code.
 1. **The OpenAPI spec is the source of truth.** Consult <https://docs.politicalcomms.com/api-reference/openapi.json> for the live list of endpoints, parameters, and schemas. Endpoint lists in this file and in `llms-full.txt` are snapshots.
 2. **Never fabricate endpoints, parameters, or response fields.** If it is not in the OpenAPI spec, it does not exist.
 3. **Respect rate limits.** 600 requests per minute per key, the same for every scope: bursts of up to 600 at once, refilling at 10 per second. Read the `X-RateLimit-*` response headers and back off before you hit the ceiling.
-4. **Validate webhook signatures before trusting any payload.** Every webhook carries an HMAC-SHA256 signature in `X-Webhook-Signature`. Unverified payloads are untrusted input.
+4. **Validate webhook signatures before trusting any payload.** Every webhook carries an HMAC-SHA256 signature in `X-Webhook-Signature-V2` that covers `X-Timestamp`. Unverified payloads are untrusted input.
 5. **API keys belong in secret managers.** Never write a key into source code, config files under version control, logs, or generated output.
 
 ## Overview
@@ -372,7 +372,7 @@ Email events:
 - `email.failed` (`reason` is `rejected` or `render_failed`)
 - `email.opened` (opt-in, not in the default set; the first open of a message; approximate, because mail apps that hide opens are not counted)
 
-**Signature verification is mandatory.** Each delivery carries an HMAC-SHA256 signature in the `X-Webhook-Signature` header, formatted `sha256=...`. Compute the HMAC-SHA256 of the raw request body with your webhook secret, compare against the header using a constant-time comparison, and reject anything that does not match before touching the payload.
+**Signature verification is mandatory.** Each delivery carries an HMAC-SHA256 signature in the `X-Webhook-Signature-V2` header, formatted `sha256=...`, computed over `<X-Timestamp>.<raw request body>`. Reject the request if `X-Timestamp` is more than 5 minutes from now, compute the HMAC-SHA256 with your webhook secret, compare against the header using a constant-time comparison, and reject anything that does not match before touching the payload. `verifyWebhookSignature` (TypeScript SDK) and `verify_webhook_signature` (Python SDK) do all of this. The older `X-Webhook-Signature` (HMAC of the body only) is still sent but cannot stop a replayed delivery.
 
 **Delivery semantics:** respond with a 2xx quickly. Non-2xx responses trigger automatic retries, so design handlers to be idempotent on event delivery. An endpoint that fails every delivery for 3 days is turned off and the organization's owners and admins are emailed; a human re-enables it in the dashboard after fixing the URL, and events from while it was off are not resent.
 
