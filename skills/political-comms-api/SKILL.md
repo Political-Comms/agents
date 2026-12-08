@@ -31,7 +31,7 @@ X-API-Key: pc_live_1234567890abcdef
 
 - Keys carry up to three permissions: `public:read` (GET, HEAD), `public:write` (POST, PATCH, PUT), and `public:delete` (DELETE, which also needs `public:write`: `DELETE /contact-lists/{id}`, `DELETE /media/{id}`, `DELETE /email/suppressions`, `DELETE /tags/{id}`, `DELETE /tags/{id}/contacts`, `DELETE /tags/contacts`). New keys get read and write; delete is opt-in when the human creates the key and requires write. Permissions cannot be edited; ask the operator for a new key. Each request needs only the permission for its method: GET and HEAD need `public:read`, POST, PATCH and PUT need `public:write`, DELETE needs `public:write` and `public:delete`. A write does not need `public:read`: a write-only key can create and change things but cannot read, so do not expect to GET with it. A key missing the permission gets 403 "Insufficient permissions".
 - Keys are prefixed `pc_live_` and are shown once at creation.
-- Provisioning is human-initiated: a person generates keys at <https://app.politicalcomms.com/> under Admin → API. If no key exists, ask the operator to create one.
+- Provisioning is human-initiated: a person generates keys at <https://app.politicalcomms.com/> under Admin → Settings → API and webhooks. If no key exists, ask the operator to create one.
 - Read keys from an environment variable or secret manager. Never hardcode, commit, or log a key.
 - Agent-oriented walkthrough: <https://politicalcomms.com/auth.md>
 

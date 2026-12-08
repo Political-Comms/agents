@@ -170,7 +170,7 @@ Key facts:
 
 - Keys carry up to three permissions: `public:read` (GET, HEAD), `public:write` (POST, PATCH, PUT), and `public:delete` (DELETE, which also needs `public:write`: `DELETE /contact-lists/{id}`, `DELETE /media/{id}`, `DELETE /email/suppressions`, `DELETE /tags/{id}`, `DELETE /tags/{id}/contacts`, `DELETE /tags/contacts`). New keys get read and write; delete is opt-in when the human creates the key and requires write. Permissions cannot be edited; ask the operator for a new key. Each request needs only the permission for its method: GET and HEAD need `public:read`, POST, PATCH and PUT need `public:write`, DELETE needs `public:write` and `public:delete`. A write does not need `public:read`: a write-only key can create and change things but cannot read, so do not expect to GET with it. A key missing the permission gets 403 "Insufficient permissions".
 - Keys are prefixed `pc_live_`.
-- Key provisioning is human-initiated. A person generates keys in the dashboard at <https://app.politicalcomms.com/> under Admin → API. An agent cannot self-provision a key; ask the operator to create one.
+- Key provisioning is human-initiated. A person generates keys in the dashboard at <https://app.politicalcomms.com/> under Admin → Settings → API and webhooks. An agent cannot self-provision a key; ask the operator to create one.
 - Keys are shown once at creation. Store them in a secret manager immediately.
 - Read the key from an environment variable or secret manager at runtime. Never hardcode it.
 
