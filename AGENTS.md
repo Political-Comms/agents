@@ -23,7 +23,7 @@ These are non-negotiable. Follow them before writing any integration code.
 
 The API surface spans Organizations, Brands, Campaigns, Tracking Domains, Webhook Endpoints, Phone Numbers, Contact Lists, Tags, Media Files, Projects (including triggered projects), Conversations, Analytics, Billing, and Email. `GET /phone-numbers` includes numbers a parent organization shared with the key's organizations (`shared: true`, `nickname`; the owner's names are null on those rows). Brand, campaign and owned tracking-domain rows carry a `notes` field: the account's internal note (up to 100 characters) or null; it is never shown to recipients. New endpoints are added regularly; the spec is the source of truth.
 
-## Operation snapshot (OpenAPI 1.15.0, 2026-12-12)
+## Operation snapshot (OpenAPI 1.16.0, 2026-12-15)
 
 Every /v1 operation at the snapshot date; the spec is the live list.
 
@@ -128,7 +128,9 @@ Every /v1 operation at the snapshot date; the spec is the live list.
 ### Media Files
 
 - GET /v1/media: List Media Files
-- POST /v1/media: Import Media
+- POST /v1/media: Import Media (JSON `source_url`: an image, a video, or a contact card `.vcf`, PDF `.pdf` or calendar invite `.ics`; the extension decides those three, which are stored as uploaded, 600 KB or smaller, `usage: mms` only; media objects carry `file_type`: `image`, `video`, `contact_card`, `document`, `calendar`)
+- POST /v1/media/contact-cards: Create Contact Card (JSON: `phones` 1 to 3 of `{number, type: cell|work|home}` plus one of `first_name`, `last_name`, `organization`; optional `title`, `email`, `url`, `photo_media_id`; `201` returns a ready media file, so put its `media_id` in `media_ids`; not charged)
+- POST /v1/media/calendar-invites: Create Calendar Invite (JSON: `title`, `starts_at`, `ends_at` as ISO 8601 with a UTC offset or Z, optional `location`, `url`, `description`; `201` returns a ready media file; some phones show a file or link)
 - GET /v1/media/{id}: Get Media File
 - DELETE /v1/media/{id}: Delete Media File (needs `public:delete`)
 
