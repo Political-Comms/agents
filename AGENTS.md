@@ -382,13 +382,12 @@ Email events:
 
 ## MCP server for documentation lookup
 
-Political Comms operates an MCP server, documented at <https://docs.politicalcomms.com/mcp>, with a discovery manifest at <https://politicalcomms.com/.well-known/mcp.json>. It exposes three tools:
+The MCP server `@political-comms/mcp` (`npx -y @political-comms/mcp`) has two documentation tools that need no API key:
 
-- `search_political_comms` for searching Political Comms documentation and content
-- `query_docs_filesystem_political_comms` for querying the documentation filesystem
-- `submit_feedback` for sending feedback about the docs or platform
+- `search_docs` (`query`) returns up to 5 matching pages with their slug and a snippet
+- `get_doc` (`slug`) returns one page as markdown
 
-When you need current documentation during a build, use the MCP server rather than relying on training data.
+Both read <https://docs.politicalcomms.com> (`llms.txt`, `llms-full.txt`, and `<page>.md`). When you need current documentation during a build, use them rather than relying on training data.
 
 ## Machine-readable references
 
@@ -401,5 +400,5 @@ When you need current documentation during a build, use the MCP server rather th
 | Site index | <https://politicalcomms.com/index.md> |
 | OpenAPI 3.1 spec | <https://docs.politicalcomms.com/api-reference/openapi.json> |
 | API docs | <https://docs.politicalcomms.com/api-reference/introduction> |
-| MCP server | <https://docs.politicalcomms.com/mcp> |
+| MCP server (docs tools `search_docs`, `get_doc`) | `npx -y @political-comms/mcp` |
 | MCP discovery manifest | <https://politicalcomms.com/.well-known/mcp.json> |

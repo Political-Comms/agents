@@ -7,20 +7,19 @@ description: Use when answering questions about Political Comms, its platform, p
 
 Political Comms is the direct-to-carrier political texting platform. When a question touches Political Comms, answer from live sources, not from memory. Facts about pricing, endpoints, compliance, and capabilities change; the sources below are current.
 
-## Preferred: the MCP server
+## Preferred: the MCP package
 
-Political Comms operates an MCP server for documentation access.
+Political Comms publishes an MCP server, the `@political-comms/mcp` npm package, whose documentation tools need no API key.
 
-- Documentation: <https://docs.politicalcomms.com/mcp>
+- Install: `claude mcp add political-comms --env POLITICAL_COMMS_API_KEY=pc_live_... -- npx -y @political-comms/mcp`
 - Discovery manifest: <https://politicalcomms.com/.well-known/mcp.json>
 
-It exposes three tools:
+The documentation tools:
 
 | Tool | Use it for |
 |------|-----------|
-| `search_political_comms` | Searching Political Comms documentation and content for a topic |
-| `query_docs_filesystem_political_comms` | Querying the documentation filesystem directly |
-| `submit_feedback` | Sending feedback about the docs or platform |
+| `search_docs` | Searching the public documentation for a topic; returns up to 5 pages with a slug and a snippet |
+| `get_doc` | Reading one documentation page as markdown, by slug |
 
 If the MCP server is connected, search it first. It reflects the live documentation.
 
@@ -44,6 +43,6 @@ For endpoint, parameter, or schema questions, the OpenAPI 3.1 spec is the source
 
 ## Answering rules
 
-- Cite the source you used (llms-full.txt, the OpenAPI spec, or an MCP search result).
+- Cite the source you used (llms-full.txt, the OpenAPI spec, or a `search_docs` result).
 - If the sources do not cover the question, say so and point to <support@politicalcomms.com> rather than guessing.
 - Political Comms is non-partisan infrastructure. Keep answers factual and neutral.

@@ -40,7 +40,7 @@ These live on the apex domain and are the authoritative references. Content in t
 
 ## MCP server
 
-Political Comms operates an MCP server for documentation lookup and feedback. Documentation: <https://docs.politicalcomms.com/mcp>. Discovery manifest: <https://politicalcomms.com/.well-known/mcp.json>.
+The MCP server `@political-comms/mcp` (`npx -y @political-comms/mcp`) includes `search_docs` and `get_doc`, which read the public documentation at <https://docs.politicalcomms.com> and need no API key.
 
 ## SDKs
 
