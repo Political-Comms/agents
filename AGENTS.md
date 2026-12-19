@@ -21,7 +21,7 @@ These are non-negotiable. Follow them before writing any integration code.
 - **API reference docs:** <https://docs.politicalcomms.com/api-reference/introduction>
 - **SDKs:** official TypeScript client (`npm install @political-comms/sdk`), Python client (`pip install political-comms`), CLI (`npx @political-comms/cli`), and MCP server (`npx -y @political-comms/mcp`). Direct HTTP against the spec also works.
 
-The API surface spans Organizations, Brands, Campaigns, Tracking Domains, Webhook Endpoints, Phone Numbers, Contact Lists, Tags, Media Files, Projects (including triggered projects), Conversations, Analytics, Billing, and Email. `GET /phone-numbers` includes numbers a parent organization shared with the key's organizations (`shared: true`, `nickname`; the owner's names are null on those rows). Brand, campaign and owned tracking-domain rows carry a `notes` field: the account's internal note (up to 100 characters) or null; it is never shown to recipients. New endpoints are added regularly; the spec is the source of truth.
+The API surface spans Organizations, Brands, Campaigns, Tracking Domains, Webhook Endpoints, Phone Numbers, Contact Lists, Tags, Media Files, Projects (including triggered projects), Conversations, Analytics, Billing, and Email. `GET /phone-numbers` includes numbers a parent organization shared with the key's organizations (`shared: true`, `nickname`; the owner's names are null on those rows). Brand, campaign and owned tracking-domain rows carry a `notes` field: the account's internal note (up to 100 characters) or null; it is never shown to recipients. Every tracking-domain row, owned and inherited, carries `health` (`status` of `healthy`, `listed`, `low_clicks` or `unchecked`, `checked_at`, `low_click_carriers`): the daily check of how the link domain is doing with carriers. New endpoints are added regularly; the spec is the source of truth.
 
 ## Operation snapshot (OpenAPI 1.17.0, 2026-12-16)
 
@@ -141,7 +141,7 @@ Every /v1 operation at the snapshot date; the spec is the live list.
 
 ### Tracking Domains
 
-- GET /v1/tracking-domains: List Tracking Domains
+- GET /v1/tracking-domains: List Tracking Domains (rows carry `health`)
 
 ### Webhook Endpoints
 
