@@ -21,7 +21,7 @@ These are non-negotiable. Follow them before writing any integration code.
 - **API reference docs:** <https://docs.politicalcomms.com/api-reference/introduction>
 - **SDKs:** official TypeScript client (`npm install @political-comms/sdk`), Python client (`pip install political-comms`), CLI (`npx @political-comms/cli`), and MCP server (`npx -y @political-comms/mcp`). Direct HTTP against the spec also works.
 
-The API surface spans Organizations, Brands, Campaigns, Tracking Domains, Webhook Endpoints, Phone Numbers, Contact Lists, Tags, Media Files, Projects (including triggered projects), Conversations, Analytics, Billing, and Email. `GET /phone-numbers` includes numbers a parent organization shared with the key's organizations (`shared: true`, `nickname`; the owner's names are null on those rows). Brand, campaign and owned tracking-domain rows carry a `notes` field: the account's internal note (up to 100 characters) or null; it is never shown to recipients. Every tracking-domain row, owned and inherited, carries `health` (`status` of `healthy`, `listed`, `blocked`, `low_clicks` or `unchecked`, `checked_at`, `reputation` of `clean`, `listed` or `unknown`, and `flags`, each naming a `carrier`, a `protocol` of `sms`, `mms` or `rcs`, and a `reason` of `blocked` or `low_clicks`): the daily check of how the link domain is doing with carriers. New endpoints are added regularly; the spec is the source of truth.
+The API surface spans Organizations, Brands, Campaigns, Link Domains, Webhook Endpoints, Phone Numbers, Contact Lists, Tags, Media Files, Projects (including triggered projects), Conversations, Message Stats, Billing, and Email. Every endpoint follows one set of conventions (naming, actions, cursor paging, `organization_id`, `Idempotency-Key`, one error shape): https://docs.politicalcomms.com/api-reference/conventions. `GET /phone-numbers` includes numbers a parent organization shared with the key's organizations (`shared: true`, `nickname`; the owner's names are null on those rows). Brand, campaign and owned tracking-domain rows carry a `notes` field: the account's internal note (up to 100 characters) or null; it is never shown to recipients. Every tracking-domain row, owned and inherited, carries `health` (`status` of `healthy`, `listed`, `blocked`, `low_clicks` or `unchecked`, `checked_at`, `reputation` of `clean`, `listed` or `unknown`, and `flags`, each naming a `carrier`, a `protocol` of `sms`, `mms` or `rcs`, and a `reason` of `blocked` or `low_clicks`): the daily check of how the link domain is doing with carriers. New endpoints are added regularly; the spec is the source of truth.
 
 ## Operation snapshot (OpenAPI 1.17.0, 2026-12-16)
 
@@ -134,12 +134,12 @@ Every /v1 operation at the snapshot date; the spec is the live list.
 - GET /v1/media/{id}: Get Media File
 - DELETE /v1/media/{id}: Delete Media File (needs `public:delete`)
 
-### Sending Domains
+### Email Domains
 
 - GET /v1/email/domains: List Sending Domains
 - GET /v1/email/domains/{id}: Get Sending Domain
 
-### Tracking Domains
+### Link Domains
 
 - GET /v1/tracking-domains: List Tracking Domains (rows carry `health`)
 
@@ -158,7 +158,7 @@ Every /v1 operation at the snapshot date; the spec is the live list.
 - GET /v1/ledger/usage: Get Usage
 - GET /v1/ledger/usage/by-initiator: Get Usage by Initiator
 
-### Analytics
+### Message Stats
 
 - GET /v1/messages/stats: Get Message Stats
 
