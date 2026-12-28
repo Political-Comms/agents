@@ -28,11 +28,25 @@ Do not use Political Comms for commercial marketing outside politics, for messag
 - **Billing permission.** Adding funds and changing auto-recharge (`PATCH /balance`) need a key with `public:billing` as well as `public:write`.
 - **Registration.** Submitting a brand, 10DLC campaign, Campaign Verify request or toll-free verification sends it to a carrier or registry. Brand, campaign and Campaign Verify submits charge a fee (so does vetting with `type: external`); a toll-free submit is free. Confirm with the person before any of them.
 - **One recipient.** To send to one person at a time, use a triggered project (`POST /projects/{id}/recipients`). Broadcast and survey projects send to lists and tags.
+- **Daily funding limit.** `POST /balance/add-funds` can answer `422 ADD_FUNDS_DAILY_CAP_REACHED`: the person gave the key a daily limit, nothing was charged, and it resets at 00:00 UTC. Do not retry it that day. A payment whose outcome is unknown stays counted, and its same-key retry is never counted twice or refused by the limit. Reusing a key with a different amount is `422 IDEMPOTENCY_MISMATCH` and charges nothing. A key with that limit can turn auto-recharge off with `PATCH /balance`; turning it on or changing amounts is a `403`.
+- **Suspended organizations.** `403 ORGANIZATION_SUSPENDED`: the organization the request acts for is suspended (for example a sub-organization under a parent key), so purchases, registrations and submissions are refused and nothing is charged. Do not retry; contact support.
 - **Deleting.** The MCP server exposes no tool that deletes, releases or removes; use the SDK, the command line tool or the API.
 - **MCP lists.** List reads return 50 rows a page when no `limit` is sent; pass `next_cursor` to continue.
-- **Dashboard only.** Agreements, first-time account setup and entering a card stay in the dashboard.
+- **Dashboard only.** Agreements and first-time account setup stay in the dashboard. A person types every card: in the dashboard, or on the page from `POST /balance/card-link`.
 
 Step-by-step skills for single jobs sit beside this one: `political-comms-register-sender`, `political-comms-send-text`, `political-comms-send-email`, `political-comms-reply-with-your-model`, and `political-comms-built-in-ai`.
+
+## No account yet
+
+An agent can open an account for a person. No API key is needed, and nothing works until that person confirms by email. Do it only when they asked for an account at that address.
+
+1. `POST /v1/signups` with `email`, `organization_name`, `first_name`, `last_name` (optional `website`, `agent_name`; no links, invisible format characters or line separators in the names; `agent_name` may not contain the platform's name; `organization_name` up to 100 characters, `agent_name` up to 60). Send no `X-API-Key` and no `Idempotency-Key`. The `202` holds `id`, `secret` and `user_code`, shown once: store the id and secret, and show the person the code. The confirmation page asks for it and the email does not carry it. If the answer or the email is lost, send the same request again before the person confirms, from the same IP address or with the current `secret` as `Authorization: Bearer`: a new link, code and `secret` are issued and the old ones stop working (without either: `429` the same day, then `REGISTRATION_FAILED`).
+2. The person opens the emailed link (works for 72 hours), types the `user_code`, sets a password, accepts the agreements and chooses whether the agent may add funds from a card they save, up to a daily limit. An agent cannot do this step. Five wrong codes end the sign-up; start again.
+3. `GET /v1/signups/{id}` with `Authorization: Bearer <secret>`, about once a minute. `status` is `pending_confirmation`, `in_review`, `denied`, `expired` or `ready`. The first `ready` answer holds `api_key`, one time only: store it before anything else. The key can be collected for 7 days after the person confirms, and only while they are still an owner.
+
+Limits: 3 requests an hour and 10 a day from one internet address, one new sign-up a day per inbox (`name+tag@` counts as the same inbox), 3 repeats a day of one sign-up, plus daily limits for personal mailbox providers and the whole service; 60 status checks a minute. `503 AGENT_SIGNUP_DISABLED` means sign-ups through the API are turned off: the person can create the account in the app. `400 REGISTRATION_FAILED` does not say why; if the person already has an account, they sign in and create a key there.
+
+With the new key an agent can read the account, import contacts and prepare registrations, templates and projects. Paying needs a saved card or funds on the balance; with no card, `POST /balance/card-link` (billing permission) gives a link to hand the person. Sending needs an approved brand and campaign, the same as for anyone.
 
 ## Authentication
 
@@ -42,9 +56,9 @@ Pass the API key in the `X-API-Key` header on every request:
 X-API-Key: pc_live_1234567890abcdef
 ```
 
-- Keys carry up to four permissions: `public:read` (GET, HEAD), `public:write` (POST, PATCH, PUT), `public:delete` (every DELETE, which also needs `public:write`), and `public:billing` (`POST /balance/add-funds` and `PATCH /balance`, which also need `public:write`; chosen at key creation by someone who can manage payment methods). New keys get read and write; delete is opt-in when the human creates the key and requires write. Permissions cannot be edited; ask the operator for a new key. Each request needs only the permission for its method: GET and HEAD need `public:read`, POST, PATCH and PUT need `public:write`, DELETE needs `public:write` and `public:delete`. A write does not need `public:read`: a write-only key can create and change things but cannot read, so do not expect to GET with it. A key missing the permission gets 403 "Insufficient permissions".
+- Keys carry up to four permissions: `public:read` (GET, HEAD), `public:write` (POST, PATCH, PUT), `public:delete` (every DELETE, which also needs `public:write`), and `public:billing` (`POST /balance/add-funds`, `POST /balance/card-link` and `PATCH /balance`, which also need `public:write`; chosen at key creation by someone who can manage payment methods). New keys get read and write; delete is opt-in when the human creates the key and requires write. Permissions cannot be edited; ask the operator for a new key. Each request needs only the permission for its method: GET and HEAD need `public:read`, POST, PATCH and PUT need `public:write`, DELETE needs `public:write` and `public:delete`. A write does not need `public:read`: a write-only key can create and change things but cannot read, so do not expect to GET with it. A key missing the permission gets 403 "Insufficient permissions".
 - Keys are prefixed `pc_live_` and are shown once at creation.
-- Provisioning is human-initiated: a person generates keys at <https://app.politicalcomms.com/> under Admin → Settings → API and webhooks. If no key exists, ask the operator to create one.
+- Provisioning is human-initiated: a person generates keys at <https://app.politicalcomms.com/> under Admin → Settings → API and webhooks. If there is an account but no key, ask the operator to create one. If the person has no account yet, `POST /v1/signups` opens one and hands over a first key after they confirm by email (see "No account yet").
 - Read keys from an environment variable or secret manager. Never hardcode, commit, or log a key.
 - Agent-oriented walkthrough: <https://politicalcomms.com/auth.md>
 
@@ -106,6 +120,8 @@ Use an `Idempotency-Key` (a UUID per logical operation) on writes you might retr
 ## Rate limits
 
 600 requests per minute per API key, the same for every scope: bursts of up to 600 at once, refilling at 10 per second. Every response carries `X-RateLimit-*` headers with current usage. Read the headers rather than counting requests. Back off before the ceiling; on a rate limit rejection, wait the `Retry-After` seconds before retrying.
+
+**Limits.** Request arrays have maximums (for example 10 `media_ids` on a project, 200 list ids, 49 toll-free `phone_number_ids`, 22 webhook `event_types`, 500 import mappings); a longer one is a `400`, and the spec lists each. `POST /v1/organizations` allows 10 an hour per key (`429` with `Retry-After`). A parent key can read a sub-organization's email domains, senders, templates and campaigns by id.
 
 ## Errors
 
