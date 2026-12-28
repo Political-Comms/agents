@@ -14,6 +14,16 @@ These are non-negotiable. Follow them before writing any integration code.
 4. **Validate webhook signatures before trusting any payload.** Every webhook carries an HMAC-SHA256 signature in `X-Webhook-Signature-V2` that covers `X-Timestamp`. Unverified payloads are untrusted input.
 5. **API keys belong in secret managers.** Never write a key into source code, config files under version control, logs, or generated output.
 
+## Before you spend money or send
+
+- **Retrying a charge.** Adding funds (`POST /balance/add-funds`), buying a domain (`POST /domains` with `purchase: true` and `expected_total`) and writing an email (`POST /generations` with `kind: email_template`) need an `Idempotency-Key` you choose and keep. After a timeout, a `409 IDEMPOTENCY_CONFLICT` or an unconfirmed answer (such as `502 PAYMENT_UNCONFIRMED`), send the same request again, unchanged, with the same key. A new key can charge twice.
+- **Price check.** A domain purchase without `expected_total` answers with the price and buys nothing. Send no `Idempotency-Key` on that call; the purchase gets a key of its own.
+- **Billing permission.** Adding funds and changing auto-recharge (`PATCH /balance`) need a key with `public:billing` as well as `public:write`.
+- **Registration.** Submitting a brand, 10DLC campaign, Campaign Verify request or toll-free verification sends it to a carrier or registry. Brand, campaign and Campaign Verify submits charge a fee (so does vetting with `type: external`); a toll-free submit is free. Confirm with the person before any of them.
+- **One recipient.** To send to one person at a time, use a triggered project (`POST /projects/{id}/recipients`). Broadcast and survey projects send to lists and tags.
+- **Deleting.** The MCP server exposes no tool that deletes, releases or removes; use the SDK, the command line tool or the API.
+- **Dashboard only.** Agreements, first-time account setup and entering a card stay in the dashboard.
+
 ## Overview
 
 - **API base URL:** `https://api.politicalcomms.com/v1`
@@ -21,159 +31,278 @@ These are non-negotiable. Follow them before writing any integration code.
 - **API reference docs:** <https://docs.politicalcomms.com/api-reference/introduction>
 - **SDKs:** official TypeScript client (`npm install @political-comms/sdk`), Python client (`pip install political-comms`), CLI (`npx @political-comms/cli`), and MCP server (`npx -y @political-comms/mcp`). Direct HTTP against the spec also works.
 
-The API surface spans Organizations, Brands, Campaigns, Link Domains, Webhook Endpoints, Phone Numbers, Contact Lists, Tags, Media Files, Projects (including triggered projects), Conversations, Drafts, Generations, Message Stats, Billing, and Email. Every endpoint follows one set of conventions (naming, actions, cursor paging, `organization_id`, `Idempotency-Key`, one error shape): https://docs.politicalcomms.com/api-reference/conventions. `GET /phone-numbers` includes numbers a parent organization shared with the key's organizations (`shared: true`, `nickname`; the owner's names are null on those rows). Brand, campaign and owned tracking-domain rows carry a `notes` field: the account's internal note (up to 100 characters) or null; it is never shown to recipients. Every tracking-domain row, owned and inherited, carries `health` (`status` of `healthy`, `listed`, `blocked`, `low_clicks` or `unchecked`, `checked_at`, `reputation` of `clean`, `listed` or `unknown`, and `flags`, each naming a `carrier`, a `protocol` of `sms`, `mms` or `rcs`, and a `reason` of `blocked` or `low_clicks`): the daily check of how the link domain is doing with carriers. New endpoints are added regularly; the spec is the source of truth.
+The API surface spans Organizations, Brands, Campaigns, Link Domains, Webhook Endpoints, Campaign Verify, Toll-Free Verifications, Domains, Phone Numbers, Uploads, Contact Lists, People, Segments, Tags, Opt-Outs, Media Files, Text Templates, Projects (including triggered projects), Conversations, Drafts, Generations, Message Stats, Billing, Exports, and Email. Accepting agreements, first-time account setup and entering a card are done in the dashboard. Every endpoint follows one set of conventions (naming, actions, cursor paging, `organization_id`, `Idempotency-Key`, one error shape): https://docs.politicalcomms.com/api-reference/conventions. `GET /phone-numbers` includes numbers a parent organization shared with the key's organizations (`shared: true`, `nickname`; the owner's names are null on those rows). Brand, campaign and owned tracking-domain rows carry a `notes` field: the account's internal note (up to 100 characters) or null; it is never shown to recipients. Every tracking-domain row, owned and inherited, carries `health` (`status` of `healthy`, `listed`, `blocked`, `low_clicks` or `unchecked`, `checked_at`, `reputation` of `clean`, `listed` or `unknown`, and `flags`, each naming a `carrier`, a `protocol` of `sms`, `mms` or `rcs`, and a `reason` of `blocked` or `low_clicks`): the daily check of how the link domain is doing with carriers. New endpoints are added regularly; the spec is the source of truth.
 
-## Operation snapshot (OpenAPI 1.18.0, 2026-12-26)
+## Operation snapshot (OpenAPI 1.19.0, 2026-12-28)
 
-Every /v1 operation at the snapshot date; the spec is the live list.
+Every /v1 operation at the snapshot date (180), with its `operationId`; the spec is the live list. The SDK method is usually the `operationId`.
 
 ### Projects
 
-- GET /v1/projects: List Projects
-- POST /v1/projects: Create Project
-- GET /v1/projects/stats: Get Project Stats (all)
-- GET /v1/projects/{id}: Get Project
-- PATCH /v1/projects/{id}: Update Project
-- POST /v1/projects/{id}/copy: Copy Project
-- POST /v1/projects/{id}/end: End Project
-- POST /v1/projects/{id}/hook: Create Hook URL
-- POST /v1/projects/{id}/pause: Pause Project
-- GET /v1/projects/{id}/recipients: List Project Recipients
-- GET /v1/projects/{id}/report: Get Project Report
-- POST /v1/projects/{id}/recipients: Add Recipient
-- POST /v1/projects/{id}/schedule: Schedule Project
-- GET /v1/projects/{id}/send-check: Check Project Before Send
-- POST /v1/projects/{id}/start: Start Project (a tag trigger's first start needs `audience`)
-- GET /v1/projects/{id}/stats: Get Project Stats (single)
-- GET /v1/projects/{id}/survey-results: Get Survey Results
-- POST /v1/projects/{id}/test: Test Project
-- GET /v1/projects/{id}/throughput: Get Project Throughput
-- POST /v1/projects/{id}/unschedule: Unschedule Project
+- GET /v1/projects: List projects (`listProjects`)
+- POST /v1/projects: Create project (`createProject`)
+- GET /v1/projects/stats: Get project stats (all) (`getAllProjectStats`)
+- GET /v1/projects/{id}: Get project (`getProject`)
+- PATCH /v1/projects/{id}: Update project (`updateProject`)
+- DELETE /v1/projects/{id}: Delete project (`deleteProject`) [needs `public:delete`]
+- GET /v1/projects/{id}/stats: Get project stats (single) (`getProjectStats`)
+- GET /v1/projects/{id}/report: Get project report (`getProjectReport`)
+- GET /v1/projects/{id}/throughput: Get project throughput (`getProjectThroughput`)
+- GET /v1/projects/{id}/send-check: Check a project before sending (`getProjectSendCheck`)
+- GET /v1/projects/{id}/survey-results: Get survey results (`getSurveyResults`)
+- POST /v1/projects/{id}/test: Test project (`testProject`) [real, charged texts]
+- POST /v1/projects/{id}/schedule: Schedule project (`scheduleProject`) [charged send]
+- POST /v1/projects/{id}/unschedule: Unschedule project (`unscheduleProject`)
+- POST /v1/projects/{id}/pause: Pause project (`pauseProject`)
+- POST /v1/projects/{id}/start: Start project (`startProject`) [a tag trigger's first start needs `audience`]
+- POST /v1/projects/{id}/end: End project (`endProject`)
+- GET /v1/projects/{id}/recipients: List project recipients (`listProjectRecipients`)
+- POST /v1/projects/{id}/recipients: Add recipient (`addProjectRecipient`) [sends a real, charged text]
+- POST /v1/projects/{id}/hook: Create hook URL (`createProjectHook`) [returns a secret URL once]
+- POST /v1/projects/{id}/copy: Copy project (`copyProject`)
+- POST /v1/projects/estimate: Estimate project (`estimateProject`)
+- POST /v1/projects/{id}/approve: Approve project (`approveProject`) [sends nothing]
+- POST /v1/projects/{id}/reject: Reject project (`rejectProject`)
 
 ### Conversations
 
-- GET /v1/conversations: List Conversations
-- GET /v1/conversations/{conversation_id}: Get Conversation
-- GET /v1/conversations/{conversation_id}/messages: List Conversation Messages
-- POST /v1/conversations/{conversation_id}/messages: Reply to Conversation
+- GET /v1/conversations: List conversations (`listConversations`)
+- GET /v1/conversations/{conversation_id}: Get conversation (`getConversation`)
+- PATCH /v1/conversations/{conversation_id}: Update conversation (`updateConversation`)
+- GET /v1/conversations/{conversation_id}/messages: List conversation messages (`listConversationMessages`)
+- POST /v1/conversations/{conversation_id}/messages: Reply to conversation (`replyToConversation`) [sends a real, charged text]
 
 ### Drafts
 
-- GET /v1/drafts: List Drafts
-- POST /v1/drafts: Submit a Draft
-- GET /v1/drafts/{id}: Get Draft
-- POST /v1/drafts/{id}/approve: Approve a Draft (sends a real text)
-- POST /v1/drafts/{id}/reject: Reject a Draft
+- GET /v1/drafts: List drafts (`listDrafts`)
+- POST /v1/drafts: Submit a draft (`submitDraft`)
+- GET /v1/drafts/{id}: Get draft (`getDraft`)
+- POST /v1/drafts/{id}/approve: Approve a draft (`approveDraft`) [sends a real, charged text]
+- POST /v1/drafts/{id}/reject: Reject a draft (`rejectDraft`)
 
 ### Generations
 
-- POST /v1/generations: Generate Text
+- POST /v1/generations: Generate text or email (`createGeneration`) [needs `Idempotency-Key`; broadcast and email are charged]
 
 ### Phone Numbers
 
-- GET /v1/phone-numbers: List Phone Numbers
+- GET /v1/phone-numbers: List phone numbers (`listPhoneNumbers`)
+- POST /v1/phone-numbers: Buy phone numbers (`createPhoneNumber`) [charges]
+- GET /v1/phone-numbers/available: Search available phone numbers (`listAvailablePhoneNumbers`)
+- GET /v1/phone-numbers/{id}: Get phone number (`getPhoneNumber`)
+- PATCH /v1/phone-numbers/{id}: Update phone number (`updatePhoneNumber`) [reactivating a parked number charges; sets a short code's STOP and START reply settings]
+- DELETE /v1/phone-numbers/{id}: Release phone number (`deletePhoneNumber`) [cannot be undone; needs `public:delete`]
 
 ### Toll-Free Verifications
 
-- GET /v1/toll-free-verifications: List Toll-Free Verifications
-- GET /v1/toll-free-verifications/{id}: Get Toll-Free Verification
+- GET /v1/toll-free-verifications: List toll-free verifications (`listTollFreeVerifications`)
+- POST /v1/toll-free-verifications: Create toll-free verification (`createTollFreeVerification`)
+- GET /v1/toll-free-verifications/{id}: Get toll-free verification (`getTollFreeVerification`)
+- PATCH /v1/toll-free-verifications/{id}: Update toll-free verification (`updateTollFreeVerification`)
+- DELETE /v1/toll-free-verifications/{id}: Delete toll-free verification (`deleteTollFreeVerification`) [needs `public:delete`]
+- POST /v1/toll-free-verifications/{id}/submit: Submit toll-free verification (`submitTollFreeVerification`) [free; goes to the carrier; confirm first]
+
+### Campaign Verify
+
+- GET /v1/campaign-verify-requests: List Campaign Verify requests (`listCampaignVerifyRequests`)
+- POST /v1/campaign-verify-requests: Create Campaign Verify request (`createCampaignVerifyRequest`) [saves a free draft, or imports a token]
+- GET /v1/campaign-verify-requests/{id}: Get Campaign Verify request (`getCampaignVerifyRequest`)
+- PATCH /v1/campaign-verify-requests/{id}: Update Campaign Verify request (`updateCampaignVerifyRequest`)
+- DELETE /v1/campaign-verify-requests/{id}: Delete Campaign Verify request (`deleteCampaignVerifyRequest`) [needs `public:delete`]
+- POST /v1/campaign-verify-requests/{id}/submit: Submit Campaign Verify request (`submitCampaignVerifyRequest`) [charges the fee; confirm first]
+- POST /v1/campaign-verify-requests/{id}/renew: Renew Campaign Verify request (`renewCampaignVerifyRequest`)
+- POST /v1/campaign-verify-requests/{id}/verify-pin: Verify Campaign Verify PIN (`verifyCampaignVerifyRequestPin`)
+- POST /v1/campaign-verify-requests/{id}/resend-pin: Resend Campaign Verify PIN (`resendCampaignVerifyRequestPin`) [sends a real message to the filing contact]
 
 ### Brands
 
-- GET /v1/brands: List Brands
+- GET /v1/brands: List brands (`listBrands`)
+- POST /v1/brands: Create brand (`createBrand`) [saves a free draft]
+- GET /v1/brands/{id}: Get brand (`getBrand`)
+- PATCH /v1/brands/{id}: Update brand (`updateBrand`)
+- DELETE /v1/brands/{id}: Delete brand (`deleteBrand`) [also removes it from the registry; fee not refunded; needs `public:delete`]
+- POST /v1/brands/{id}/submit: Submit brand for registration (`submitBrand`) [sends to the registry; charges the fee; confirm first]
+- POST /v1/brands/{id}/vet: Vet brand (`vetBrand`) [`type: external` charges; confirm first]
 
 ### 10DLC Campaigns
 
-- GET /v1/campaigns: List Campaigns
-- GET /v1/campaigns/{id}/throughput: Get Campaign Throughput
+- GET /v1/campaigns: List campaigns (`listCampaigns`)
+- POST /v1/campaigns: Create 10DLC campaign (`createCampaign`) [saves a free draft]
+- GET /v1/campaigns/{id}/throughput: Get campaign throughput (`getCampaignThroughput`)
+- GET /v1/campaigns/{id}: Get 10DLC campaign (`getCampaign`)
+- PATCH /v1/campaigns/{id}: Update 10DLC campaign (`updateCampaign`)
+- DELETE /v1/campaigns/{id}: Delete 10DLC campaign (`deleteCampaign`) [needs `public:delete`]
+- POST /v1/campaigns/{id}/submit: Submit 10DLC campaign for registration (`submitCampaign`) [sends to the registry; charges the fee; confirm first]
+- POST /v1/campaigns/{id}/deactivate: Deactivate 10DLC campaign (`deactivateCampaign`) [cannot be undone; releases its numbers]
 
 ### Email Campaigns
 
-- GET /v1/email/campaigns: List Campaigns
-- POST /v1/email/campaigns: Create Campaign
-- GET /v1/email/campaigns/{id}: Get Campaign
-- POST /v1/email/campaigns/{id}/end: End Campaign
-- POST /v1/email/campaigns/{id}/hook: Create Hook URL
-- POST /v1/email/campaigns/{id}/pause: Pause Campaign
-- POST /v1/email/campaigns/{id}/recipients: Add Recipient
-- POST /v1/email/campaigns/{id}/resume: Resume Campaign
-- POST /v1/email/campaigns/{id}/schedule: Schedule Campaign
-- GET /v1/email/campaigns/{id}/stats: Get Campaign Stats
-- POST /v1/email/campaigns/{id}/unschedule: Unschedule Campaign
+- GET /v1/email/campaigns: List campaigns (`listEmailCampaigns`)
+- POST /v1/email/campaigns: Create campaign (`createEmailCampaign`)
+- GET /v1/email/campaigns/{id}: Get campaign (`getEmailCampaign`)
+- PATCH /v1/email/campaigns/{id}: Update email campaign (`updateEmailCampaign`)
+- DELETE /v1/email/campaigns/{id}: Delete email campaign (`deleteEmailCampaign`) [needs `public:delete`]
+- POST /v1/email/campaigns/{id}/schedule: Schedule campaign (`scheduleEmailCampaign`) [charged send]
+- POST /v1/email/campaigns/{id}/unschedule: Unschedule campaign (`unscheduleEmailCampaign`)
+- POST /v1/email/campaigns/{id}/pause: Pause campaign (`pauseEmailCampaign`)
+- POST /v1/email/campaigns/{id}/resume: Resume campaign (`resumeEmailCampaign`) [charged send]
+- POST /v1/email/campaigns/{id}/end: End campaign (`endEmailCampaign`)
+- POST /v1/email/campaigns/{id}/recipients: Add recipient (`addEmailCampaignRecipient`) [sends a real, charged email]
+- GET /v1/email/campaigns/{id}/recipients: List email campaign recipients (`listEmailCampaignRecipients`)
+- POST /v1/email/campaigns/{id}/hook: Create hook URL (`createEmailCampaignHook`) [returns a secret URL once]
+- GET /v1/email/campaigns/{id}/stats: Get campaign stats (`getEmailCampaignStats`)
+- POST /v1/email/campaigns/{id}/copy: Copy email campaign (`copyEmailCampaign`)
+- POST /v1/email/campaigns/{id}/approve: Approve email campaign (`approveEmailCampaign`) [sends nothing]
+- POST /v1/email/campaigns/{id}/test: Test email campaign (`testEmailCampaign`) [real, charged email]
+- GET /v1/email/campaigns/{id}/report: Get email campaign report (`getEmailCampaignReport`)
 
 ### Email Templates
 
-- GET /v1/email/templates: List Email Templates
-- POST /v1/email/templates: Create Email Template
-- GET /v1/email/templates/{id}: Get Email Template
+- GET /v1/email/templates: List email templates (`listEmailTemplates`)
+- POST /v1/email/templates: Create email template (`createEmailTemplate`)
+- GET /v1/email/templates/{id}: Get email template (`getEmailTemplate`)
+- PATCH /v1/email/templates/{id}: Update email template (`updateEmailTemplate`)
+- DELETE /v1/email/templates/{id}: Delete email template (`deleteEmailTemplate`) [needs `public:delete`]
+- POST /v1/email/templates/{id}/test: Test email template (`testEmailTemplate`) [real, charged email]
 
 ### Email Senders
 
-- GET /v1/email/senders: List Sender Identities
-- GET /v1/email/senders/{id}: Get Sender Identity
+- GET /v1/email/senders: List sender identities (`listEmailSenders`)
+- POST /v1/email/senders: Create sender (`createEmailSender`)
+- GET /v1/email/senders/{id}: Get sender identity (`getEmailSender`)
+- PATCH /v1/email/senders/{id}: Update sender (`updateEmailSender`)
+- DELETE /v1/email/senders/{id}: Delete sender (`deleteEmailSender`) [needs `public:delete`]
 
 ### Email Suppressions
 
-- GET /v1/email/suppressions: List Suppressions
-- POST /v1/email/suppressions: Add Suppressions
-- DELETE /v1/email/suppressions: Remove Suppressions (needs `public:delete`)
+- GET /v1/email/suppressions: List suppressions (`listEmailSuppressions`)
+- POST /v1/email/suppressions: Add suppressions (`addEmailSuppressions`)
+- DELETE /v1/email/suppressions: Remove suppressions (`removeEmailSuppressions`) [only for people who asked to hear from you again; needs `public:delete`]
 
 ### Contact Lists
 
-- GET /v1/contact-lists: List Contact Lists
-- POST /v1/contact-lists/import: Import List
-- GET /v1/contact-lists/{id}: Get Contact List
-- DELETE /v1/contact-lists/{id}: Delete Contact List (needs `public:delete`)
-- POST /v1/contact-lists/{id}/analyze: Analyze Contact List
-- GET /v1/contact-lists/{id}/download: Download Contact List CSV
+- GET /v1/contact-lists: List contact lists (`listContactLists`)
+- GET /v1/contact-lists/{id}: Get contact list (`getContactList`)
+- DELETE /v1/contact-lists/{id}: Delete contact list (`deleteContactList`) [needs `public:delete`]
+- POST /v1/contact-lists/import: Import list (`importContactList`) [`fire_triggers` can message people; see Tags]
+- POST /v1/contact-lists/{id}/analyze: Analyze contact list (`analyzeContactList`) [charged per number]
+- GET /v1/contact-lists/{id}/download: Download contact list CSV (`downloadContactList`) [personal data]
+- POST /v1/uploads: Create upload (`createUpload`)
+- GET /v1/contact-lists/{id}/members: List contact list members (`listContactListMembers`) [personal data]
+
+### People
+
+- GET /v1/people: Find people (`listPeople`) [personal data]
+- GET /v1/people/{id}/timeline: List person timeline (`listPersonTimeline`)
+
+### Segments
+
+- GET /v1/segments: List segments (`listSegments`)
+- POST /v1/segments: Create segment (`createSegment`)
+- POST /v1/segments/preview: Preview segment (`previewSegment`)
+- GET /v1/segments/{id}: Get segment (`getSegment`)
+- PATCH /v1/segments/{id}: Update segment (`updateSegment`)
+- DELETE /v1/segments/{id}: Delete segment (`deleteSegment`) [needs `public:delete`]
 
 ### Tags
 
-- GET /v1/tags: List Tags (rows carry `live_triggers`)
-- POST /v1/tags/contacts: Add Contacts to Tag by Name (creates the tag on first use; returns `created`; a `contact_list_id` source returns `202` queued; `fire_triggers`, see Tags)
-- DELETE /v1/tags/contacts: Remove Contacts from Tag by Name (needs `public:delete`; never creates)
-- POST /v1/tags: Create Tag
-- PATCH /v1/tags/{id}: Rename Tag
-- DELETE /v1/tags/{id}: Delete Tag (needs `public:delete`)
-- POST /v1/tags/{id}/contacts: Add Contacts to Tag (`fire_triggers` chooses whether live tag triggers message the newly tagged; see Tags)
-- DELETE /v1/tags/{id}/contacts: Remove Contacts from Tag (needs `public:delete`)
+- GET /v1/tags: List tags (`listTags`) [rows carry `live_triggers`]
+- POST /v1/tags: Create tag (`createTag`)
+- POST /v1/tags/contacts: Add contacts to tag by name (`addTagContactsByName`) [creates the tag on first use; live triggers MESSAGE the people tagged; see Tags]
+- DELETE /v1/tags/contacts: Remove contacts from tag by name (`removeTagContactsByName`) [needs `public:delete`]
+- PATCH /v1/tags/{id}: Rename tag (`renameTag`)
+- DELETE /v1/tags/{id}: Delete tag (`deleteTag`) [needs `public:delete`]
+- POST /v1/tags/{id}/contacts: Add contacts to tag (`addTagContacts`) [live triggers MESSAGE the people tagged; see Tags]
+- DELETE /v1/tags/{id}/contacts: Remove contacts from tag (`removeTagContacts`) [needs `public:delete`]
+
+### Opt-Outs
+
+- GET /v1/opt-outs: List opt-outs (`listOptOuts`)
+- POST /v1/opt-outs: Add opt-out (`createOptOut`)
+- DELETE /v1/opt-outs/{id}: Remove opt-out (`deleteOptOut`) [needs `public:delete`; repeating it answers 200, an unknown id 404]
+
+### Opt-Out Groups
+
+- GET /v1/opt-out-groups: List opt-out groups (`listOptOutGroups`)
+- POST /v1/opt-out-groups: Create opt-out group (`createOptOutGroup`)
+- PATCH /v1/opt-out-groups/{id}: Update opt-out group (`updateOptOutGroup`)
+- DELETE /v1/opt-out-groups/{id}: Delete opt-out group (`deleteOptOutGroup`) [needs `public:delete`]
 
 ### Media Files
 
-- GET /v1/media: List Media Files
-- POST /v1/media: Import Media (JSON `source_url`: an image, a video, or a contact card `.vcf`, PDF `.pdf` or calendar invite `.ics`; the extension decides those three, which are stored as uploaded, 600 KB or smaller, `usage: mms` only; media objects carry `file_type`: `image`, `video`, `contact_card`, `document`, `calendar`)
-- POST /v1/media/contact-cards: Create Contact Card (JSON: `phones` 1 to 3 of `{number, type: cell|work|home}` plus one of `first_name`, `last_name`, `organization`; optional `title`, `email`, `url`, `photo_media_id`; `201` returns a ready media file, so put its `media_id` in `media_ids`; not charged)
-- POST /v1/media/calendar-invites: Create Calendar Invite (JSON: `title`, `starts_at`, `ends_at` as ISO 8601 with a UTC offset or Z, optional `location`, `url`, `description`; `201` returns a ready media file; some phones show a file or link)
-- GET /v1/media/{id}: Get Media File
-- DELETE /v1/media/{id}: Delete Media File (needs `public:delete`)
+- GET /v1/media: List media files (`listMedia`)
+- POST /v1/media: Import media (`importMedia`)
+- POST /v1/media/contact-cards: Create contact card (`createContactCard`) [free]
+- POST /v1/media/calendar-invites: Create calendar invite (`createCalendarInvite`)
+- GET /v1/media/{id}: Get media file (`getMedia`)
+- DELETE /v1/media/{id}: Delete media file (`deleteMedia`) [needs `public:delete`]
+
+### Text Templates
+
+- GET /v1/text-templates: List text templates (`listTextTemplates`)
+- POST /v1/text-templates: Create text template (`createTextTemplate`)
+- GET /v1/text-templates/{id}: Get text template (`getTextTemplate`)
+- PATCH /v1/text-templates/{id}: Update text template (`updateTextTemplate`)
+- DELETE /v1/text-templates/{id}: Delete text template (`deleteTextTemplate`) [needs `public:delete`]
 
 ### Email Domains
 
-- GET /v1/email/domains: List Sending Domains
-- GET /v1/email/domains/{id}: Get Sending Domain
+- GET /v1/email/domains: List sending domains (`listEmailDomains`)
+- POST /v1/email/domains: Create sending domain (`createEmailDomain`)
+- GET /v1/email/domains/{id}: Get sending domain (`getEmailDomain`)
+- DELETE /v1/email/domains/{id}: Delete sending domain (`deleteEmailDomain`) [needs `public:delete`]
+- POST /v1/email/domains/{id}/verify: Verify sending domain (`verifyEmailDomain`)
+
+### Domains
+
+- GET /v1/domains: List domains (`listDomains`)
+- POST /v1/domains: Create domain (`createDomain`) [charges; a purchase without `expected_total` is a price check]
+- GET /v1/domains/{id}: Get domain (`getDomain`)
+- DELETE /v1/domains/{id}: Delete domain (`deleteDomain`) [needs `public:delete`]
+- POST /v1/domains/{id}/verify: Verify domain (`verifyDomain`) [restarting a failed domain can charge its returned setup fee]
 
 ### Link Domains
 
-- GET /v1/tracking-domains: List Tracking Domains (rows carry `health`)
+- GET /v1/tracking-domains: List tracking domains (`listTrackingDomains`) [rows carry `health`]
 
 ### Webhook Endpoints
 
-- GET /v1/webhook-endpoints: List Webhook Endpoints
-- GET /v1/webhook-endpoints/{id}: Get Webhook Endpoint
+- GET /v1/webhook-endpoints: List webhook endpoints (`listWebhookEndpoints`)
+- POST /v1/webhook-endpoints: Create webhook endpoint (`createWebhookEndpoint`) [returns the signing secret once]
+- GET /v1/webhook-endpoints/{id}: Get webhook endpoint (`getWebhookEndpoint`)
+- PATCH /v1/webhook-endpoints/{id}: Update webhook endpoint (`updateWebhookEndpoint`)
+- DELETE /v1/webhook-endpoints/{id}: Delete webhook endpoint (`deleteWebhookEndpoint`) [needs `public:delete`]
+- POST /v1/webhook-endpoints/{id}/rotate-secret: Rotate webhook endpoint secret (`rotateWebhookEndpointSecret`) [returns the new secret once]
+- POST /v1/webhook-endpoints/{id}/test: Test webhook endpoint (`testWebhookEndpoint`)
 
 ### Organizations
 
-- GET /v1/hierarchy: Get Hierarchy
-- GET /v1/organizations: List Organizations
+- GET /v1/organizations: List organizations (`listOrganizations`)
+- POST /v1/organizations: Create organization (`createOrganization`)
+- GET /v1/hierarchy: Get hierarchy (`getHierarchy`)
+- GET /v1/organizations/{id}: Get organization (`getOrganization`)
+- PATCH /v1/organizations/{id}: Update organization (`updateOrganization`)
 
 ### Billing
 
-- GET /v1/ledger/usage: Get Usage
-- GET /v1/ledger/usage/by-initiator: Get Usage by Initiator
+- GET /v1/ledger/usage: Get usage (`getLedgerUsage`)
+- GET /v1/ledger/usage/by-initiator: Get usage by initiator (`getLedgerUsageByInitiator`)
+- GET /v1/prices: List prices (`listPrices`)
+- GET /v1/balance: Get balance (`getBalance`)
+- PATCH /v1/balance: Change auto-recharge (`updateBalance`) [needs `public:billing`]
+- POST /v1/balance/add-funds: Add funds from saved card (`addFunds`) [charges the saved card; needs `public:billing` and `Idempotency-Key`]
+- GET /v1/ledger: List ledger entries (`listLedgerEntries`)
+- GET /v1/invoices: List invoices (`listInvoices`)
 
 ### Message Stats
 
-- GET /v1/messages/stats: Get Message Stats
+- GET /v1/messages/stats: Get message stats (`getMessageStats`)
+
+### Exports
+
+- GET /v1/exports: List exports (`listExports`)
+- POST /v1/exports: Create export (`createExport`)
+- GET /v1/exports/{id}: Get export (`getExport`)
 
 ## Authentication
 
@@ -185,7 +314,7 @@ X-API-Key: pc_live_1234567890abcdef
 
 Key facts:
 
-- Keys carry up to three permissions: `public:read` (GET, HEAD), `public:write` (POST, PATCH, PUT), and `public:delete` (DELETE, which also needs `public:write`: `DELETE /contact-lists/{id}`, `DELETE /media/{id}`, `DELETE /email/suppressions`, `DELETE /tags/{id}`, `DELETE /tags/{id}/contacts`, `DELETE /tags/contacts`). New keys get read and write; delete is opt-in when the human creates the key and requires write. Permissions cannot be edited; ask the operator for a new key. Each request needs only the permission for its method: GET and HEAD need `public:read`, POST, PATCH and PUT need `public:write`, DELETE needs `public:write` and `public:delete`. A write does not need `public:read`: a write-only key can create and change things but cannot read, so do not expect to GET with it. A key missing the permission gets 403 "Insufficient permissions".
+- Keys carry up to four permissions: `public:read` (GET, HEAD), `public:write` (POST, PATCH, PUT), `public:delete` (every DELETE, which also needs `public:write`), and `public:billing` (`POST /balance/add-funds` and `PATCH /balance`, which also need `public:write`; chosen at key creation by someone who can manage payment methods). New keys get read and write; delete is opt-in when the human creates the key and requires write. Permissions cannot be edited; ask the operator for a new key. Each request needs only the permission for its method: GET and HEAD need `public:read`, POST, PATCH and PUT need `public:write`, DELETE needs `public:write` and `public:delete`. A write does not need `public:read`: a write-only key can create and change things but cannot read, so do not expect to GET with it. A key missing the permission gets 403 "Insufficient permissions".
 - Keys are prefixed `pc_live_`.
 - Key provisioning is human-initiated. A person generates keys in the dashboard at <https://app.politicalcomms.com/> under Admin → Settings → API and webhooks. An agent cannot self-provision a key; ask the operator to create one.
 - Keys are shown once at creation. Store them in a secret manager immediately.
@@ -234,7 +363,7 @@ curl https://api.politicalcomms.com/v1/projects/{project_id}/schedule \
   -d '{ "scheduled_at": "2026-11-03T18:00:00-05:00", "scheduled_timezone": "America/New_York" }'
 ```
 
-`scheduled_at` must carry an explicit UTC offset; it may be now or in the past, in which case sending starts as soon as audience compilation finishes (no minimum lead time). `scheduled_timezone` must be one of the six supported US IANA zones: `America/New_York`, `America/Chicago`, `America/Denver`, `America/Los_Angeles`, `America/Anchorage`, or `Pacific/Honolulu`. `daily_cap_bypass` is optional (default `false`): for brands with a T-Mobile daily limit on file (political brands have none today), T-Mobile recipients over the limit otherwise send at a reduced rate; set it to `true` to skip the reduced rate and send them at full speed, accepting that a carrier rejection still pauses the project and rejected messages are still billed. It holds only until the next schedule or resume call rewrites it, so send it on every schedule or resume call. Scheduling also resumes a paused project. The response is `{ project_id, status, scheduled_at, scheduled_timezone, daily_cap_bypass, warnings, send_time_hint }`. `warnings` lists content checks as `{ code, severity, message, fix }`, `severity` being `high`, `medium` or `low` (codes `public_shortener`, `opt_out_missing`, `brand_name_missing`, `restricted_terms`, `spam_styling`, `unicode_characters`, `link_domain_unhealthy`, `link_domain_new`, `list_not_analyzed`; new codes may be added); they never block the send, so show every one to the user with its `fix`. `send_time_hint` is `{ message }` or `null`. `GET /v1/projects/{id}/send-check` returns the same `warnings` and `send_time_hint` before you schedule (optional `at`, an ISO 8601 time with offset, and optional `timezone`; unknown query keys are `400`), so call it first. `POST /v1/projects/{id}/start` (start or resume a triggered project) also returns `warnings`, never blocking, and no `send_time_hint`. `GET /v1/projects/{id}/stats` also returns `cost_breakdown` (a list of `{ code, messages, segments, cost, replies }`), `benchmark` (typical `delivery_rate` and `opt_out_rate` percentages for similar completed sends, plus `response` and `click` as `higher than`, `about the same as`, or `lower than`; `null` until the project is completed and enough organizations have similar sends) and `reply_topics` (`labeled`, `reactions`, `issues`, `issue_replies`; `null` until a reply is labeled). Project stats also return `tags` (`null` when the project uses no tags, else `recorded`, `added_by_tags`, `narrowed_out` and per-tag `id`, `name`, `role`, `in_audience`, `sent`, `delivered`, `failed`, `left_out`). `GET /v1/projects/{id}/recipients` lists who a project sent to, newest first, cursor paginated (`limit` 1 to 200, default 50; `status` `delivered`, `sent`, `failed` or `pending`; `search` a phone prefix of 3 or more digits; `tag_id`; unknown keys including `offset` are `400`). Each row has `conversation_id`, `message_id`, `phone_number`, `name`, `status`, `failure_reason`, `replied`, `clicked`, `sent_at`, `sent_via_tag` and `tags` (`{ id, name, used_as }`, `used_as` being `recipients`, `required` or `null`); the page carries `has_more` and `next_cursor`. `404 PROJECT_NOT_FOUND` outside your organizations. `GET /v1/email/campaigns/{id}/stats` adds `tags` (`null`, or per tag `tag_id`, `name`, `role` of `recipients`, `required` or `suppression`, `in_audience`, `sent`, `delivered`, `left_out`; a figure is `null` where it does not apply). `GET /v1/campaigns` items add read-only `optout_reply_prefix`, `optout_reply_suffix`, `optin_reply_prefix`, `optin_reply_suffix` (string or `null`) and `optout_keywords`, `optin_keywords` (string arrays, empty when stock): the custom STOP and START reply text set on a campaign.
+`scheduled_at` must carry an explicit UTC offset; it may be now or in the past, in which case sending starts as soon as audience compilation finishes (no minimum lead time). `scheduled_timezone` must be one of the six supported US IANA zones: `America/New_York`, `America/Chicago`, `America/Denver`, `America/Los_Angeles`, `America/Anchorage`, or `Pacific/Honolulu`. `daily_cap_bypass` is optional (default `false`): for brands with a T-Mobile daily limit on file (political brands have none today), T-Mobile recipients over the limit otherwise send at a reduced rate; set it to `true` to skip the reduced rate and send them at full speed, accepting that a carrier rejection still pauses the project and rejected messages are still billed. It holds only until the next schedule or resume call rewrites it, so send it on every schedule or resume call. Scheduling also resumes a paused project. The response is `{ project_id, status, scheduled_at, scheduled_timezone, daily_cap_bypass, warnings, send_time_hint }`. `warnings` lists content checks as `{ code, severity, message, fix }`, `severity` being `high`, `medium` or `low` (codes `public_shortener`, `opt_out_missing`, `brand_name_missing`, `restricted_terms`, `spam_styling`, `unicode_characters`, `link_domain_unhealthy`, `link_domain_new`, `list_not_analyzed`; new codes may be added); they never block the send, so show every one to the user with its `fix`. `send_time_hint` is `{ message }` or `null`. `GET /v1/projects/{id}/send-check` returns the same `warnings` and `send_time_hint` before you schedule (optional `at`, an ISO 8601 time with offset, and optional `timezone`; unknown query keys are `400`), so call it first. `POST /v1/projects/{id}/start` (start or resume a triggered project) also returns `warnings`, never blocking, and no `send_time_hint`. `GET /v1/projects/{id}/stats` also returns `cost_breakdown` (a list of `{ code, messages, segments, cost, replies }`), `benchmark` (typical `delivery_rate` and `opt_out_rate` percentages for similar completed sends, plus `response` and `click` as `higher than`, `about the same as`, or `lower than`; `null` until the project is completed and enough organizations have similar sends) and `reply_topics` (`labeled`, `reactions`, `issues`, `issue_replies`; `null` until a reply is labeled). Project stats also return `tags` (`null` when the project uses no tags, else `recorded`, `added_by_tags`, `narrowed_out` and per-tag `id`, `name`, `role`, `in_audience`, `sent`, `delivered`, `failed`, `left_out`). `GET /v1/projects/{id}/recipients` lists who a project sent to, newest first, cursor paginated (`limit` 1 to 200, default 50; `status` `delivered`, `sent`, `failed` or `pending`; `search` a phone prefix of 3 or more digits; `tag_id`; unknown keys including `offset` are `400`). Each row has `conversation_id`, `message_id`, `phone_number`, `name`, `status`, `failure_reason`, `replied`, `clicked`, `sent_at`, `sent_via_tag` and `tags` (`{ id, name, used_as }`, `used_as` being `recipients`, `required` or `null`); the page carries `has_more` and `next_cursor`. `404 PROJECT_NOT_FOUND` outside your organizations. `GET /v1/email/campaigns/{id}/stats` adds `tags` (`null`, or per tag `tag_id`, `name`, `role` of `recipients`, `required` or `suppression`, `in_audience`, `sent`, `delivered`, `left_out`; a figure is `null` where it does not apply). `GET /v1/campaigns` items add `optout_reply_prefix`, `optout_reply_suffix`, `optin_reply_prefix`, `optin_reply_suffix` (string or `null`) and `optout_keywords`, `optin_keywords` (string arrays, empty when stock): the custom STOP and START reply text set on a campaign with `PATCH /v1/campaigns/{id}`. Reply settings: `PATCH /v1/phone-numbers/{id}` takes six optional fields for a short code, also returned by `GET /v1/phone-numbers/{id}`: `optout_reply_prefix`, `optout_reply_suffix`, `optout_keywords`, `optin_reply_prefix`, `optin_reply_suffix`, `optin_keywords` (the same six a 10DLC campaign takes on `PATCH /v1/campaigns/{id}`; `null` clears a text and `[]` a list).
 
 Carrier throughput limits: T-Mobile caps message parts (160-character SMS segments) per day per brand for brands that have a T-Mobile daily limit on file (political brands have none today), resetting at midnight Pacific. The cap is a speed limit, not a stop. Past it, T-Mobile and unknown-carrier recipients keep sending at about 300 message parts per minute per campaign while the platform watches receipts; after about 300 over-cap receipts with under 5% failures the rate rises to about 3,000 parts per minute. Other carriers are never slowed. Only the carrier pauses a project: if T-Mobile rejects messages over the cap (error code 016, or 20 or more failures that are at least half of the newest three minutes of T-Mobile receipts), the campaign's T-Mobile lane closes for the Pacific day and, once only T-Mobile and unknown-carrier recipients remain, the project auto-pauses (`GET /projects/{id}` returns `status: paused`, `pause_reason: brand_daily_cap`, `auto_paused: true`). Rejected messages are still billed. Run `POST /contact-lists/{id}/analyze` first and only T-Mobile recipients are affected. Resume with `POST /projects/{id}/schedule` (it accepts paused projects): schedule it for the next day during sending hours (the project's sending window: 8 AM to 10 PM in the time zone of most recipients, or 8 AM Eastern to 10 PM Pacific when no zone holds a majority) with a morning `scheduled_at` to wait for the reset, or call it without one to reopen the lane and try T-Mobile again at the reduced rate (it pauses again if T-Mobile is still rejecting). `daily_cap_bypass: true` skips the reduced rate and sends T-Mobile at full speed past the cap; a carrier rejection still pauses the project. Never resume at midnight. Every 10DLC campaign with an AT&T rate on file, political brands included, has its AT&T traffic delivered at that rate, counted in message parts (separate SMS and MMS rates; a two-part text counts twice). The platform sends AT&T recipients right away and the carrier queue delivers them at that rate, usually within about an hour; only in the last 90 minutes of the recipients' sending window does the platform hold back AT&T recipients that could not be delivered before the window closes. A campaign with no rate on file has no AT&T rate applied. AT&T never slows other carriers and never pauses a project. Check before scheduling with `GET /campaigns/{id}/throughput` (`t_mobile.daily_cap`, `used_today`, `remaining_today`, `att.sms_tpm`, `att.mms_tpm`). The lanes are independent: `t_mobile` is null when the brand has no T-Mobile daily limit on file or it has not synced yet, `att` is null only when the campaign has no AT&T rate on file (`sms_tpm` and `mms_tpm` can each be null), and `carrier_metered` is true if either lane applies (a political brand with an AT&T rate returns true with `t_mobile` null and `att` populated; false with both null when neither applies). `GET /projects/{id}/throughput` gives `t_mobile.estimated_recipients`, `att.estimated_minutes` (minutes AT&T needs at `att.tpm` for what the campaign already has waiting plus this project's AT&T recipients, accounting for the parts in the project's text), `carrier_coverage`; `t_mobile.will_pause` is always `false` and `t_mobile.estimated_send_days` is always `1` (kept for compatibility), results are cached up to 60 seconds, and a timed-out estimate returns 503 `CARRIER_ESTIMATE_TIMEOUT` (retry later). A null means not known right now, never zero. Poll for `paused`, not only `completed`: a `brand_daily_cap` pause means T-Mobile rejected messages over the cap, not that the project is stuck. Known `pause_reason` values: `brand_daily_cap` (T-Mobile rejected messages over the cap; schedule it for the next day's sending hours with a morning `scheduled_at`, or call schedule without one to try T-Mobile again at the reduced rate), `quiet_hours` (paused when the project's sending window closes: 10 PM in the time zone of most recipients, or 10 PM Pacific when no zone holds a majority; restart manually once the window opens), `carrier_block_rate`, `unregistered_campaign`, `insufficient_funds_auto_recharge_failed`, `insufficient_funds_ancestor`, `shared_phone_revoked`, `phone_released`, `organization_deleted`, `manual` or a short free-text reason (up to 100 characters) set by a user; other values may appear. Every auto-pause needs a manual restart via `POST /projects/{id}/schedule`. You can pause a project yourself with `POST /projects/{id}/pause` (from `active`, `sending`, or `scheduled`; optional `reason` up to 100 characters becomes `pause_reason`; already paused returns 200; other statuses return `409 INVALID_STATE_TRANSITION` with `details.allowed`), and resume it the same way, with `POST /projects/{id}/schedule`.
 
@@ -242,9 +371,9 @@ Contact lists: `POST /contact-lists/{id}/analyze` runs line-type analysis and is
 
 The Quickstart section of <https://politicalcomms.com/llms-full.txt> carries the same examples and surrounding context.
 
-**Account setup can block creates.** `POST /projects`, `POST /projects/{id}/copy`, and `POST /v1/email/campaigns` (and their dashboard equivalents: new brands, campaigns, toll-free verifications, phone number purchases, email domains and senders) return `403 ONBOARDING_INCOMPLETE` once an organization's 14-day account setup grace window has passed with its business profile or funding step still incomplete. `details.missingSteps` names what's outstanding (`profile`, `funding`, or both) and `details.onboardingUrl` is `/onboarding`. This never affects anything already running: existing sends, schedules, and conversations are unaffected. Escalate to a human operator; an agent cannot complete account setup on the organization's behalf.
+**Account setup can block creates.** `POST /projects`, `POST /projects/{id}/copy`, `POST /v1/email/campaigns` and new registrations (brands, 10DLC campaigns, Campaign Verify requests, toll-free verifications) return `403 ONBOARDING_INCOMPLETE` once an organization's 14-day account setup grace window has passed with its business profile or funding step still incomplete. `details.missingSteps` names what's outstanding (`profile`, `funding`, or both) and `details.onboardingUrl` is `/onboarding`. This never affects anything already running: existing sends, schedules, and conversations are unaffected. Escalate to a human operator; an agent cannot complete account setup on the organization's behalf.
 
-**Some features require enablement by Political Comms.** Every write (`POST`/`PUT`/`PATCH`/`DELETE`) under `/v1/email/*` returns `403 ENTITLEMENT_REQUIRED` if the organization is not entitled to that feature. `details.entitlement` names the missing key (`tendlc`, `toll_free`, `short_code`, `data_purchases`, `email`, `stripe_connect`, `phone_number_sharing`, or `sub_orgs`). Escalate to a human operator to contact support; an agent cannot self-enable an entitlement.
+**Some features require enablement by Political Comms.** Every write (`POST`/`PUT`/`PATCH`/`DELETE`) under `/v1/email/*`, and 10DLC or toll-free registration, returns `403 ENTITLEMENT_REQUIRED` if the organization is not entitled to that feature. `details.entitlement` names the missing key (`tendlc`, `toll_free`, `short_code`, `data_purchases`, `email`, `stripe_connect`, `phone_number_sharing`, or `sub_orgs`). Escalate to a human operator to contact support; an agent cannot self-enable an entitlement.
 
 **Sending can be paused.** `POST /projects`, `POST /projects/{id}/schedule`, `POST /v1/conversations/{id}/messages`, and `POST /v1/email/campaigns/{id}/schedule` return `409 SENDING_PAUSED` if Political Comms has paused sending for the organization or platform-wide. `details.scope` is `organization` or `platform`. Do not retry; escalate to a human operator.
 
@@ -258,7 +387,7 @@ A tag labels a contact (a phone number or an email address) inside one organizat
 - **Delete.** `DELETE /v1/tags/{id}` returns `409 TAG_IN_USE` with `details.projects` and `details.emailCampaigns` (up to 10 each, `{ id, name, status }`) while a scheduled, compiling, active, sending, or paused send uses the tag, and a live triggered project or campaign that listens for the tag blocks it too (`details.triggeredItems`, `{ id, name }`). Do not retry it; remove the tag from those sends, end the triggered item, or wait.
 - **Send to tags.** `POST /v1/projects` and `PATCH /v1/projects/{id}` (broadcast and survey projects) and `POST /v1/email/campaigns` take `tag_ids`, `require_tag_ids`, and `suppression_tag_ids` (uuid arrays, up to 50 each). `tag_ids` means ANY: send to everyone carrying at least one, in union with the lists. `require_tag_ids` means ALL: keep only contacts carrying every one of them. `suppression_tag_ids` leaves out contacts carrying any of them for this send only. A tag cannot be in both `tag_ids` and `suppression_tag_ids`, or both `require_tag_ids` and `suppression_tag_ids` (`400`), and every id must be a tag of the send's organization. Triggered projects and campaigns refuse tags as recipients (a tag can be their `trigger`); survey projects take them.
 - **A project or campaign needs at least one list or one `tag_ids` entry.** `contact_list_ids` on a project or survey PATCH may be `[]` when a tag remains the source; an edit that leaves a survey with neither a list nor a source tag is `400` unless it is a draft, and a survey created with neither is a draft. `list_ids` on `POST /v1/email/campaigns` is no longer required: a non-triggered campaign needs `list_ids` or a non-empty `tag_ids`. Editing tags on a project is a content edit: it returns to `awaiting_test`. Project and email campaign objects return the three arrays.
-- **Skip holidays and busy days.** `skip_days` on `POST /v1/projects`, `PATCH /v1/projects/{id}` (surveys included) and `POST /v1/email/campaigns`, returned on reads, is an array of keys from a fixed list: major holidays (`new_years_day`, `easter_sunday`, `memorial_day`, `independence_day`, `labor_day`, `thanksgiving`, `christmas_eve`, `christmas_day`, `new_years_eve`), other federal holidays (`mlk_day`, `presidents_day`, `juneteenth`, `columbus_day`, `veterans_day`), busy days (`black_friday`, `cyber_monday`, `day_before_thanksgiving`, `super_bowl_sunday`) and others (`mothers_day`, `fathers_day`, `halloween`). The dashboard pre-checks the major holidays plus `black_friday` and `cyber_monday`, the days most recipients are away from their phone and inbox. `[]`, the default, is off; an unknown key is `400` naming it. Set it when a send could land on a holiday or busy day. Election Day is never on the list. Nothing from the project or campaign sends on those dates (text by the recipients' time zones, email by the campaign `timezone`); what is due goes on the next day that is not skipped, and scheduling a text for a skipped day is refused with the next allowed time. A live text project can change it without pausing. There is no `/v1` email campaign update.
+- **Skip holidays and busy days.** `skip_days` on `POST /v1/projects`, `PATCH /v1/projects/{id}` (surveys included) and `POST /v1/email/campaigns`, returned on reads, is an array of keys from a fixed list: major holidays (`new_years_day`, `easter_sunday`, `memorial_day`, `independence_day`, `labor_day`, `thanksgiving`, `christmas_eve`, `christmas_day`, `new_years_eve`), other federal holidays (`mlk_day`, `presidents_day`, `juneteenth`, `columbus_day`, `veterans_day`), busy days (`black_friday`, `cyber_monday`, `day_before_thanksgiving`, `super_bowl_sunday`) and others (`mothers_day`, `fathers_day`, `halloween`). The dashboard pre-checks the major holidays plus `black_friday` and `cyber_monday`, the days most recipients are away from their phone and inbox. `[]`, the default, is off; an unknown key is `400` naming it. Set it when a send could land on a holiday or busy day. Election Day is never on the list. Nothing from the project or campaign sends on those dates (text by the recipients' time zones, email by the campaign `timezone`); what is due goes on the next day that is not skipped, and scheduling a text for a skipped day is refused with the next allowed time. A live text project can change it without pausing. `PATCH /v1/email/campaigns/{id}` takes it too.
 - **Suppression tags are not opt-outs.** A suppression tag is a per-send choice. Opt-outs and unsubscribes always apply and are never changed by tagging.
 - **A tagged contact needs a list row to be sendable.** Tagging does not record consent. A tagged phone is texted only if it is on a live list the project's sender can use (unscoped, or scoped to the project's own brand, toll-free number, or short code); a tagged address is emailed only if it is subscribed on a list the sending domain can use. A tagged contact on no such list is skipped, so add them to a list rather than retrying.
 - **Tag at import.** `POST /v1/contact-lists/import` with `purpose: "audience"` takes `tag_ids` (manual tags, up to 20), `tag_names` (up to 20, created if missing), and `tags_column` (a header of the file; each cell holds tag names separated by commas, semicolons, or pipes; a column that would create more than 100 new tags makes the import `failed` on `GET /v1/contact-lists/{id}`, with `import.error.code` `TAG_COLUMN_TOO_MANY_TAGS`). A `do_not_contact` import takes no tags (`400`).
@@ -270,7 +399,7 @@ A tag labels a contact (a phone number or an email address) inside one organizat
 - **A/B test.** A broadcast (`POST /v1/projects`, `PATCH /v1/projects/{id}`) takes `variants`: 2 to 5 of `{ message_text, label, media_ids, weight_percent }` (`weight_percent` on every version adding up to 100, or on none for an even split). With it `message_text` and `protocol` can be left out; the first version is the project's message. Locked once sending starts (`409`); `null` goes back to one message. A test send of an A/B test sends, and charges, one message per version to each number. Per-version figures are `variants` on `GET /v1/projects/{id}/stats` and `/report`.
 - **AI replies.** Also on a broadcast: `ai_responses_enabled` writes a reply to each person who texts back (each one is charged) and holds it as a draft; `ai_auto_send` with `ai_reply_limit` (1 to 100 per conversation) sends without approval, and a hostile reply always waits for a person; `ai_disclosure_enabled` says the first AI reply is from an automated assistant; `goal` and `additional_context` guide the replies. All off by default. Never turn on `ai_auto_send` unless the user asked for it. A PATCH with only `ai_auto_send` or `ai_reply_limit` applies in any status.
 - **Drafts.** `GET /v1/drafts` (filters `organization_id`, `project_id`, `conversation_id`, `status` `pending` | `approved` | `sent` | `rejected`; keyset paginated) and `GET /v1/drafts/{id}`; an approved draft carries its record in `audit`. `POST /v1/drafts` `{ conversation_id, text, in_reply_to_message_id, model }` queues a reply your own AI wrote (one plain message of 160 characters or fewer, no emoji, curly quotes or long dashes; `400 DRAFT_REFUSED`; `409 DRAFT_ALREADY_PENDING` with `details.draft_id`). `POST /v1/drafts/{id}/approve` `{ updated_at, text }` (`text` optional) **sends a real, charged text**: show the user the wording and get their yes first. `updated_at` is required and is the value you read with that wording. A pending draft is rewritten in place when the person texts again; then approve returns `409 DRAFT_CHANGED` and sends nothing: read the draft again and ask again. `POST /v1/drafts/{id}/reject` dismisses. A second decision is `409 DRAFT_NOT_PENDING`.
-- **Generations.** `POST /v1/generations` needs an `Idempotency-Key` and stores and sends nothing. `{ "kind": "broadcast", "goal", "protocol", "context", "max_segments", "project_id" }` writes one to three texts and is charged one AI reply, once per key; `{ "kind": "report_summary", "project_id" }` is free (`409 PROJECT_NOT_SENT`). 10 requests a minute per key; on `502` retry with the same key.
+- **Generations.** `POST /v1/generations` needs an `Idempotency-Key` and stores and sends nothing. `{ "kind": "broadcast", "goal", "protocol", "context", "max_segments", "project_id" }` writes one to three texts and is charged one AI reply, once per key; `{ "kind": "report_summary", "project_id" }` is free (`409 PROJECT_NOT_SENT`). `{ "kind": "email_template", "brief", "brand_colors", "source_html" }` writes or revises one email and is charged one email draft, only when the answer carries the email; after a timeout or `409 IDEMPOTENCY_CONFLICT` send the same request with the same key. 10 requests a minute per key; on `502` retry with the same key.
 - **Report.** `GET /v1/projects/{id}/report?sections=insights,variants` returns what people replied (reactions and issues) and the A/B figures.
 - **Status webhooks** (opt-in per endpoint, ids and statuses only): `draft.status_changed` (`status` `pending`, `sent`, `rejected`; `pending` again when a waiting draft is rewritten) and `conversation.status_changed` (`status` `needs_person`; `reason` `hostile_reply`, `not_sent`, `no_draft`, or `reply_limit_reached`, sent once).
 
@@ -324,9 +453,9 @@ A broadcast or triggered **text** project can send follow-ups after its first me
 
 ## Email
 
-The `/v1/email` surface covers sending domains and sender identities (read-only), suppressions (unsubscribes, bounces, complaints), campaigns, and templates: 21 operations in all. Lists are one family for phones and emails under `/v1/contact-lists`: created, with their phones and/or emails, only by `POST /v1/contact-lists/import`, and deleted with `DELETE /v1/contact-lists/{id}` (which removes the list's emails too). Setup, curation, and paid workflows are dashboard features rather than API endpoints: registering domains and senders, renaming lists, result exports, campaign test sends, and Lincoln email drafting. A triggered campaign is the exception: start it with the schedule call and no `scheduled_at`, and end it with `/end`.
+The `/v1/email` surface covers sending domains, sender identities, suppressions (unsubscribes, bounces, complaints), campaigns, and templates. A campaign needs a test of its current content (`POST /v1/email/campaigns/{id}/test`, real charged email) before it can be scheduled; one with `require_approval` also needs `POST /v1/email/campaigns/{id}/approve`. Lists are one family for phones and emails under `/v1/contact-lists`: files are imported with `POST /v1/contact-lists/import` (a segment builds a list from rules), and `DELETE /v1/contact-lists/{id}` removes a list with its phones and emails. Senders and domains can be added over the API (`POST /v1/email/domains`, then `/verify`; `POST /v1/email/senders`, then `PATCH` with `status: active`), and `POST /v1/generations` with `kind: email_template` writes an email. A triggered campaign is started with the schedule call and no `scheduled_at`, and ended with `/end`.
 
-Pause and resume are on the API: `POST /v1/email/campaigns/{id}/pause` (from `scheduled`, `compiling`, or `sending`; no body, any field is `400`; sets `status: paused`, `pause_reason: api`) and `POST /v1/email/campaigns/{id}/resume` (optional body `{ "resume_at": "<ISO 8601 date-time>" | null }`). A pause with reason `api`, `manual`, or `provider_refused` waits for a resume call (for `provider_refused`, after support fixes the cause); the other reasons (`insufficient_balance`, `insufficient_funds_ancestor`, `sender_inactive`, `no_content`, `tenant_paused`, `gmail_spam_rate`) resolve on their own once the cause clears. A resume while the cause persists pauses the campaign again. Already paused on pause, or already running on resume, returns `200` with the current state. A `resume_at` more than a minute ahead keeps the campaign `paused` and resumes it at that time (the campaign's `resume_at` field shows it; null otherwise; a later pause cancels it); a past `resume_at` is `400`. Resume checks sending controls (`409 SENDING_PAUSED`) and returns `409 EMAIL_CAMPAIGN_TEST_REQUIRED` when content changed during the pause and was not tested; send the test from the dashboard, then resume.
+Pause and resume are on the API: `POST /v1/email/campaigns/{id}/pause` (from `scheduled`, `compiling`, or `sending`; no body, any field is `400`; sets `status: paused`, `pause_reason: api`) and `POST /v1/email/campaigns/{id}/resume` (optional body `{ "resume_at": "<ISO 8601 date-time>" | null }`). A pause with reason `api`, `manual`, or `provider_refused` waits for a resume call (for `provider_refused`, after support fixes the cause); the other reasons (`insufficient_balance`, `insufficient_funds_ancestor`, `sender_inactive`, `no_content`, `tenant_paused`, `gmail_spam_rate`) resolve on their own once the cause clears. A resume while the cause persists pauses the campaign again. Already paused on pause, or already running on resume, returns `200` with the current state. A `resume_at` more than a minute ahead keeps the campaign `paused` and resumes it at that time (the campaign's `resume_at` field shows it; null otherwise; a later pause cancels it); a past `resume_at` is `400`. Resume checks sending controls (`409 SENDING_PAUSED`) and returns `409 EMAIL_CAMPAIGN_TEST_REQUIRED` when content changed during the pause and was not tested; send a test with `POST /v1/email/campaigns/{id}/test`, then resume.
 
 **Email is generally available.** Write endpoints under `/v1/email/*` require the `email` entitlement on the key's organization and return `403 ENTITLEMENT_REQUIRED` with `details.entitlement: "email"` without it. Reads are open to any key. That response is not a bad key or a permissions problem: do not retry it and do not tell the operator their credentials are wrong; the organization needs email enabled on its account, so escalate to a human.
 
@@ -337,12 +466,12 @@ Facts that differ from the messaging surface, and that agents get wrong if they 
 - **Email endpoints are keyset paginated.** They return `{ "data": [...], "has_more": bool, "next_cursor": string|null }` inside `data`, unlike the messaging endpoints, which return a plain array. Page until `next_cursor` is null. Cursors are opaque: never parse, construct, or reuse one across a different ordering.
 - **There is no inbox and no inbound email.** We do not receive email, and there is no inbound email webhook. Replies go to the `reply_to` address on the sender identity. Do not build a polling loop looking for one.
 - **There is no email A/B testing.** The `email.opened` webhook event exists but is approximate (mail apps that hide opens are not counted) and opt-in: never treat it as a count of readers.
-- **DNS is manual.** `GET /v1/email/domains/{id}` returns the records to publish; the platform never writes DNS and never asks for registrar credentials. Domains are registered in the dashboard. Poll the domain until `status` is `active`.
+- **DNS is manual.** `GET /v1/email/domains/{id}` returns the records to publish; the platform never writes DNS and never asks for registrar credentials. Add a domain with `POST /v1/email/domains`, publish the records, call `POST /v1/email/domains/{id}/verify`, and read the domain until `status` is `active`.
 - **Sender identities carry a read-only `gmail_verified_sender` object.** `{ status, submitted_at, verified_at }`, where `status` is one of `not_eligible | eligible | ready_to_submit | submitted | verified | suspended | rejected | expired` and `verified_at` is set only when `status` is `verified`. It reflects the sender's standing in Google's Gmail Verified Sender Program, submitted through Campaign Verify; it is never a sending gate.
 - **Use suppressions to stop mailing an address.** `POST /v1/email/suppressions` is the public primitive; it survives a re-import, because the underlying contact rows carry the bounce and complaint history. There is no public contact-delete. Scope is `org`, `identity`, or `domain`, and all three apply automatically - there is nothing to attach to a campaign. To hold a set of people out of ONE campaign instead, put any list with emails in the campaign's `suppression_list_ids`: any list can be an audience or a hold-out, and the campaign decides which.
-- **Lists are one family for both channels.** `/v1/contact-lists` carries phones and emails; the `/v1/email/lists` endpoints are removed (404). Every list object has `channels` and an `email` object (status, counts, quality grade; null when the list has no emails). `GET /v1/contact-lists` defaults to `channel=text`, so ask for `channel=email` or `all` to find email lists. Emails reach a list only through `POST /v1/contact-lists/import` with an `email_column` (and `phone_column` for a file with both), which creates the list: there is no endpoint to create an empty list or to add or page through a list's emails. An import with an `email_column` needs the email entitlement of the list's organization. List ids are what `/v1/email/campaigns` takes in `list_ids` and `suppression_list_ids`; contact tags (`tag_ids`, `require_tag_ids`, `suppression_tag_ids`) work beside them, see Tags.
+- **Lists are one family for both channels.** `/v1/contact-lists` carries phones and emails; the `/v1/email/lists` endpoints are removed (404). Every list object has `channels` and an `email` object (status, counts, quality grade; null when the list has no emails). `GET /v1/contact-lists` defaults to `channel=text`, so ask for `channel=email` or `all` to find email lists. Emails reach a list only through `POST /v1/contact-lists/import` with an `email_column` (and `phone_column` for a file with both), which creates the list: there is no endpoint to create an empty list or to add single addresses. `GET /v1/contact-lists/{id}/members` pages through the people on a list (personal data). An import with an `email_column` needs the email entitlement of the list's organization. List ids are what `/v1/email/campaigns` takes in `list_ids` and `suppression_list_ids`; contact tags (`tag_ids`, `require_tag_ids`, `suppression_tag_ids`) work beside them, see Tags.
 - **Check before scheduling.** `GET /v1/email/campaigns/{id}` returns a `blocked` array naming exactly what is stopping a schedule. Read it rather than calling schedule and interpreting the failure.
-- **Importing a list is one call over a URL you host, and the file IS the list.** `POST /v1/contact-lists/import` is the one list import, for phone numbers, emails, or both. It fetches an HTTPS CSV (50 MB cap, SSRF-guarded), checks the columns (each must be a header of the file, and its first rows must hold phone numbers or email addresses, else `400` and nothing is written), and commits it as a NEW list, answering `202` before any row is written. Send `list_name` and `phone_column`, `email_column`, or both; the email column is never guessed. `consent` (`source`, optional `note`) is optional and allowed only for an audience with an `email_column`; omit it and none is stored. `email_domain_id` scopes its emails to one sending domain (omit it for a list any campaign may use), and `acquired: true` (optional, default false) marks a purchased or rented list, which is sent more gradually. With `merge_tags`, phones map only the named columns while emails also map every remaining column by its default name (email custom field names match `^[a-z][a-z0-9_]{0,63}$`). Unknown top-level body fields are ignored; unknown keys inside `merge_tags` or `consent` return `400`. `email_column` needs the email entitlement (`403 ENTITLEMENT_REQUIRED`). Poll `GET /v1/contact-lists/{id}` for both sides: `import.status` for phones and `email.status` for emails, each until `ready` or `failed`. When one is `failed`, read `import.error` (or `email.error`): `{ code, message }`, `null` unless failed, with `code` `TAG_COLUMN_TOO_MANY_TAGS` for a fixable tag column or `IMPORT_FAILED` otherwise; show the `message` to the user, and do not retry blindly. `purpose: "do_not_contact"` adds phones to an opt-out list and emails to unsubscribes (`GET /v1/email/suppressions`), and returns no `list_id`. A column that is not a header returns `400` with `details.headers`, so fix the column name rather than retrying the same body. Role addresses (info@, admin@) are always removed at import. `POST /v1/email/lists/import` was removed: send `name` as `list_name`, the `mapping` entry valued `email` as `email_column`, and the rest of `mapping` as `merge_tags`.
+- **Importing a list is one call over a URL you host, and the file IS the list.** `POST /v1/contact-lists/import` is the one list import, for phone numbers, emails, or both. It reads an HTTPS CSV at `source_url` (50 MB cap, SSRF-guarded) or a file sent through `POST /v1/uploads` (`upload_id`, 500 MB cap), checks the columns (each must be a header of the file, and its first rows must hold phone numbers or email addresses, else `400` and nothing is written), and commits it as a NEW list, answering `202` before any row is written. Send `list_name` and `phone_column`, `email_column`, or both; the email column is never guessed. `consent` (`source`, optional `note`) is optional and allowed only for an audience with an `email_column`; omit it and none is stored. `email_domain_id` scopes its emails to one sending domain (omit it for a list any campaign may use), and `acquired: true` (optional, default false) marks a purchased or rented list, which is sent more gradually. With `merge_tags`, phones map only the named columns while emails also map every remaining column by its default name (email custom field names match `^[a-z][a-z0-9_]{0,63}$`). Unknown top-level body fields are ignored; unknown keys inside `merge_tags` or `consent` return `400`. `email_column` needs the email entitlement (`403 ENTITLEMENT_REQUIRED`). Poll `GET /v1/contact-lists/{id}` for both sides: `import.status` for phones and `email.status` for emails, each until `ready` or `failed`. When one is `failed`, read `import.error` (or `email.error`): `{ code, message }`, `null` unless failed, with `code` `TAG_COLUMN_TOO_MANY_TAGS` for a fixable tag column or `IMPORT_FAILED` otherwise; show the `message` to the user, and do not retry blindly. `purpose: "do_not_contact"` adds phones to an opt-out list and emails to unsubscribes (`GET /v1/email/suppressions`), and returns no `list_id`. A column that is not a header returns `400` with `details.headers`, so fix the column name rather than retrying the same body. Role addresses (info@, admin@) are always removed at import. `POST /v1/email/lists/import` was removed: send `name` as `list_name`, the `mapping` entry valued `email` as `email_column`, and the rest of `mapping` as `merge_tags`.
 - **Every campaign email is screened at send time; there is no validation step.** An address rated as likely undeliverable is not sent to: its message status is `suppressed`, it is not counted as a bounce, no `email.bounced` webhook fires, and it is held out of sends for 90 days, then re-checked. Campaigns have no recipient policy: they send to every subscribed, unsuppressed contact. Lists and contacts carry no `validated_at` or `validation_state`. Yahoo-run mailboxes (Yahoo, AOL, AT&T, Verizon, Cox, Frontier) never join a list: imports remove them and count them in the list's `email.removed_at_upload` under `yahoo_family`. Recipients at providers whose mailboxes report spam at an unusually high rate (currently comcast.net and windstream.net) are removed the same way, counted under `high_complaint_domain`.
 - **Read `lint` on every template write.** `POST /v1/email/templates` returns a `lint` object beside the template. A template with lint errors saves, but a campaign built on it will not schedule, so a caller that ignores `lint` discovers the problem at schedule time instead.
 
@@ -360,10 +489,9 @@ Errors return structured JSON:
 
 ```json
 {
-  "success": false,
   "error": "Human-readable message",
-  "code": "machine_readable_code",
-  "statusCode": 400
+  "code": "MACHINE_READABLE_CODE",
+  "correlationId": "01JZWX3F9G2K4M6P8R0T2V4X6Y"
 }
 ```
 
@@ -372,11 +500,11 @@ Retry guidance:
 - **4xx (except rate limiting):** the request is wrong. Fix the request. Do not retry the same payload.
 - **Rate limit rejections:** wait for the reset window from the `X-RateLimit-*` headers, then retry.
 - **5xx:** transient. Retry with exponential backoff and an `Idempotency-Key` so the retry is safe.
-- Always read `code` and `statusCode` from the body rather than parsing the error string.
+- Branch on `code` and the HTTP status rather than parsing the error string. Some errors add `details`; a refused key answers with `error` and `message` and usually no `code`.
 
 ## Idempotency
 
-Write endpoints support the optional `Idempotency-Key` header. Set it on any request you might retry, and always on `POST /projects/{id}/schedule`. A UUID per logical operation is the correct pattern: retries with the same key will not double-schedule a send.
+Send an `Idempotency-Key` (16 to 200 printable ASCII characters; a UUID is recommended) on every write you might retry, and always on `POST /projects/{id}/schedule`. After a success, the same key and body within 24 hours return the stored response; the same key with a different body is `422 IDEMPOTENCY_MISMATCH`. `POST /balance/add-funds` and `POST /generations` require the header, and so does a domain purchase; see Rules for how to retry a charge. Creating a webhook endpoint, rotating its secret and creating a hook URL are not replayed by key, because the response holds a secret.
 
 ## Webhooks
 
@@ -390,6 +518,8 @@ Subscribe an HTTPS endpoint and the platform pushes events:
 - `draft.status_changed` (opt-in; an AI reply is waiting, was sent, or was rejected)
 - `conversation.status_changed` (opt-in; a reply needs a person)
 - `contact_list.analyzed` (opt-in; fires when a list finishes analysis; payload `id`, `list_id`, `name`, `analysis`, `analyzed_url`)
+- `export.status_changed` (opt-in; an export reached `completed` or `failed`; `data.payload` is `{ export, contact: null }` with `download_url` and `download_url_expires_at` null, so call `GET /v1/exports/{id}` for the link)
+- `brand.status_changed`, `campaign.status_changed`, `campaign_verify_request.status_changed`, `toll_free_verification.status_changed` (opt-in; a registration moved)
 
 Email events:
 
@@ -405,16 +535,20 @@ Email events:
 
 **Signature verification is mandatory.** Each delivery carries an HMAC-SHA256 signature in the `X-Webhook-Signature-V2` header, formatted `sha256=...`, computed over `<X-Timestamp>.<raw request body>`. Reject the request if `X-Timestamp` is more than 5 minutes from now, compute the HMAC-SHA256 with your webhook secret, compare against the header using a constant-time comparison, and reject anything that does not match before touching the payload. `verifyWebhookSignature` (TypeScript SDK) and `verify_webhook_signature` (Python SDK) do all of this. The older `X-Webhook-Signature` (HMAC of the body only) is still sent but cannot stop a replayed delivery.
 
-**Delivery semantics:** respond with a 2xx quickly. Non-2xx responses trigger automatic retries, so design handlers to be idempotent on event delivery. An endpoint that fails every delivery for 3 days is turned off and the organization's owners and admins are emailed; a human re-enables it in the dashboard after fixing the URL, and events from while it was off are not resent.
+**Delivery semantics:** respond with a 2xx quickly. Non-2xx responses trigger automatic retries, so design handlers to be idempotent on event delivery. An endpoint that fails every delivery for 3 days is turned off and the organization's owners and admins are emailed; after fixing the URL, turn it on again with `PATCH /v1/webhook-endpoints/{id}` `{ "enabled": true }` or in the dashboard. Events from while it was off are not resent. `/v1/webhook-endpoints` also creates, updates, deletes, tests and rotates the secret of endpoints; the signing secret is returned only on create and rotate.
 
-## MCP server for documentation lookup
+## MCP server
 
-The MCP server `@political-comms/mcp` (`npx -y @political-comms/mcp`) has two documentation tools that need no API key:
+The MCP server `@political-comms/mcp` (`npx -y @political-comms/mcp`) has one read tool per resource (`read_projects`, `read_brands`, ...), one write tool where the resource can change (`write_projects`, `write_brands`, ...), and two documentation tools. List reads return 50 rows a page when no `limit` is sent; pass `next_cursor` to continue. A write tool takes an `action` and `confirm: true`; without it nothing runs and the answer says what the action does and whether it charges. Set `confirm: true` only when the person asked for that action. No tool deletes, releases or removes. `write_billing` `add_funds`, `write_domains` `buy` and `write_generations` `email_template` take an `idempotency_key` you choose: repeat a call with the same key and arguments.
+
+The documentation tools need no API key:
 
 - `search_docs` (`query`) returns up to 5 matching pages with their slug and a snippet
 - `get_doc` (`slug`) returns one page as markdown
 
 Both read <https://docs.politicalcomms.com> (`llms.txt`, `llms-full.txt`, and `<page>.md`). When you need current documentation during a build, use them rather than relying on training data.
+
+The command line tool (`npx @political-comms/cli`) requires `--yes` on commands that spend money, send something, or delete.
 
 ## Machine-readable references
 
@@ -427,5 +561,5 @@ Both read <https://docs.politicalcomms.com> (`llms.txt`, `llms-full.txt`, and `<
 | Site index | <https://politicalcomms.com/index.md> |
 | OpenAPI 3.1 spec | <https://docs.politicalcomms.com/api-reference/openapi.json> |
 | API docs | <https://docs.politicalcomms.com/api-reference/introduction> |
-| MCP server (docs tools `search_docs`, `get_doc`) | `npx -y @political-comms/mcp` |
+| MCP server | `npx -y @political-comms/mcp` |
 | MCP discovery manifest | <https://politicalcomms.com/.well-known/mcp.json> |

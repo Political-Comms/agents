@@ -19,6 +19,11 @@ This repository exists so that agents can integrate with Political Comms correct
 | [`AGENTS.md`](AGENTS.md) | The complete integration guide for AI agents: auth, workflow, rate limits, errors, webhooks, MCP |
 | [`.cursorrules`](.cursorrules) | Condensed rules for Cursor-style agents |
 | [`skills/political-comms-api/SKILL.md`](skills/political-comms-api/SKILL.md) | Agent Skill for integrating with the REST API |
+| [`skills/political-comms-register-sender/SKILL.md`](skills/political-comms-register-sender/SKILL.md) | Agent Skill to register a texting sender (10DLC, Campaign Verify, toll-free, numbers) |
+| [`skills/political-comms-send-text/SKILL.md`](skills/political-comms-send-text/SKILL.md) | Agent Skill to send a text project |
+| [`skills/political-comms-send-email/SKILL.md`](skills/political-comms-send-email/SKILL.md) | Agent Skill to send an email campaign |
+| [`skills/political-comms-reply-with-your-model/SKILL.md`](skills/political-comms-reply-with-your-model/SKILL.md) | Agent Skill to reply with your own model under approval |
+| [`skills/political-comms-built-in-ai/SKILL.md`](skills/political-comms-built-in-ai/SKILL.md) | Agent Skill to run Political Comms AI with a key |
 | [`skills/political-comms-docs/SKILL.md`](skills/political-comms-docs/SKILL.md) | Agent Skill for answering questions about Political Comms |
 
 ## Canonical machine-readable sources
