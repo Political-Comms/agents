@@ -18,7 +18,7 @@ These are non-negotiable. Follow them before writing any integration code.
 
 - **Retrying a charge.** Adding funds (`POST /balance/add-funds`), buying a domain (`POST /domains` with `purchase: true` and `expected_total`) and writing an email (`POST /generations` with `kind: email_template`) need an `Idempotency-Key` you choose and keep. After a timeout, a `409 IDEMPOTENCY_CONFLICT` or an unconfirmed answer (such as `502 PAYMENT_UNCONFIRMED`), send the same request again, unchanged, with the same key. A new key can charge twice.
 - **Price check.** A domain purchase without `expected_total` answers with the price and buys nothing. Send no `Idempotency-Key` on that call; the purchase gets a key of its own.
-- **Billing permission.** Adding funds and changing auto-recharge (`PATCH /balance`) need a key with `public:billing` as well as `public:write`.
+- **Billing permission.** Adding funds, changing auto-recharge (`PATCH /balance`) and listing prices (`GET /prices`) need a key with `public:billing`, which is granted only with `public:write`, so a read-only key cannot list prices.
 - **Registration.** Submitting a brand, 10DLC campaign, Campaign Verify request or toll-free verification sends it to a carrier or registry. Brand, campaign and Campaign Verify submits charge a fee (so does vetting with `type: external`); a toll-free submit is free. Confirm with the person before any of them.
 - **One recipient.** To send to one person at a time, use a triggered project (`POST /projects/{id}/recipients`). Broadcast and survey projects send to lists and tags.
 - **Daily funding limit.** `POST /balance/add-funds` can answer `422 ADD_FUNDS_DAILY_CAP_REACHED`: the person gave the key a daily limit, nothing was charged, and it resets at 00:00 UTC. Do not retry it that day. A payment whose outcome is unknown stays counted, and its same-key retry is never counted twice or refused by the limit. Reusing a key with a different amount is `422 IDEMPOTENCY_MISMATCH` and charges nothing. A key with that limit can turn auto-recharge off with `PATCH /balance`; turning it on or changing amounts is a `403`.
@@ -36,7 +36,7 @@ These are non-negotiable. Follow them before writing any integration code.
 - **API reference docs:** <https://docs.politicalcomms.com/api-reference/introduction>
 - **SDKs:** official TypeScript client (`npm install @political-comms/sdk`), Python client (`pip install political-comms`), CLI (`npx @political-comms/cli`), and MCP server (`npx -y @political-comms/mcp`). Direct HTTP against the spec also works.
 
-The API surface spans Sign-ups, Organizations, Brands, Campaigns, Link Domains, Webhook Endpoints, Campaign Verify, Toll-Free Verifications, Domains, Phone Numbers, Uploads, Contact Lists, People, Segments, Tags, Opt-Outs, Media Files, Text Templates, Projects (including triggered projects), Conversations, Drafts, Generations, Message Stats, Billing, Exports, and Email. Accepting agreements and first-time account setup are done in the dashboard. A person types every card: in the dashboard, or on the page from `POST /balance/card-link`. Every endpoint follows one set of conventions (naming, actions, cursor paging, `organization_id`, `Idempotency-Key`, one error shape): https://docs.politicalcomms.com/api-reference/conventions. `GET /phone-numbers` includes numbers a parent organization shared with the key's organizations (`shared: true`, `nickname`; the owner's names are null on those rows). Brand, campaign and owned tracking-domain rows carry a `notes` field: the account's internal note (up to 100 characters) or null; it is never shown to recipients. Every tracking-domain row, owned and inherited, carries `health` (`status` of `healthy`, `listed`, `blocked`, `low_clicks` or `unchecked`, `checked_at`, `reputation` of `clean`, `listed` or `unknown`, and `flags`, each naming a `carrier`, a `protocol` of `sms`, `mms` or `rcs`, and a `reason` of `blocked` or `low_clicks`): the daily check of how the link domain is doing with carriers. New endpoints are added regularly; the spec is the source of truth.
+The API surface spans Sign-ups, Organizations, Brands, Campaigns, Link Domains, Webhook Endpoints, Campaign Verify, Toll-Free Verifications, Domains, Phone Numbers, Uploads, Lists, People, Segments, Tags, Opt-Outs, Media Files, Text Templates, Projects (including triggered projects), Conversations, Drafts, Generations, Message Stats, Billing, Exports, and Email. Accepting agreements and first-time account setup are done in the dashboard. A person types every card: in the dashboard, or on the page from `POST /balance/card-link`. Every endpoint follows one set of conventions (naming, actions, cursor paging, `organization_id`, `Idempotency-Key`, one error shape): https://docs.politicalcomms.com/api-reference/conventions. `GET /phone-numbers` includes numbers a parent organization shared with the key's organizations (`shared: true`, `nickname`; the owner's names are null on those rows). Brand, campaign and owned tracking-domain rows carry a `notes` field: the account's internal note (up to 100 characters) or null; it is never shown to recipients. Every tracking-domain row, owned and inherited, carries `health` (`status` of `healthy`, `listed`, `blocked`, `low_clicks` or `unchecked`, `checked_at`, `reputation` of `clean`, `listed` or `unknown`, and `flags`, each naming a `carrier`, a `protocol` of `sms`, `mms` or `rcs`, and a `reason` of `blocked` or `low_clicks`): the daily check of how the link domain is doing with carriers. New endpoints are added regularly; the spec is the source of truth.
 
 ## Operation snapshot (OpenAPI 1.19.0, 2026-12-31)
 
@@ -170,7 +170,7 @@ Every /v1 operation at the snapshot date (183), with its `operationId`; the spec
 - DELETE /v1/email/templates/{id}: Delete email template (`deleteEmailTemplate`) [needs `public:delete`]
 - POST /v1/email/templates/{id}/test: Test email template (`testEmailTemplate`) [real, charged email]
 
-### Email Senders
+### Senders
 
 - GET /v1/email/senders: List sender identities (`listEmailSenders`)
 - POST /v1/email/senders: Create sender (`createEmailSender`)
@@ -184,7 +184,7 @@ Every /v1 operation at the snapshot date (183), with its `operationId`; the spec
 - POST /v1/email/suppressions: Add suppressions (`addEmailSuppressions`)
 - DELETE /v1/email/suppressions: Remove suppressions (`removeEmailSuppressions`) [only for people who asked to hear from you again; needs `public:delete`]
 
-### Contact Lists
+### Lists
 
 - GET /v1/contact-lists: List contact lists (`listContactLists`)
 - GET /v1/contact-lists/{id}: Get contact list (`getContactList`)
@@ -250,7 +250,7 @@ Every /v1 operation at the snapshot date (183), with its `operationId`; the spec
 - PATCH /v1/text-templates/{id}: Update text template (`updateTextTemplate`)
 - DELETE /v1/text-templates/{id}: Delete text template (`deleteTextTemplate`) [needs `public:delete`]
 
-### Email Domains
+### Sending Domains
 
 - GET /v1/email/domains: List sending domains (`listEmailDomains`)
 - POST /v1/email/domains: Create sending domain (`createEmailDomain`)
@@ -292,7 +292,7 @@ Every /v1 operation at the snapshot date (183), with its `operationId`; the spec
 
 - GET /v1/ledger/usage: Get usage (`getLedgerUsage`)
 - GET /v1/ledger/usage/by-initiator: Get usage by initiator (`getLedgerUsageByInitiator`)
-- GET /v1/prices: List prices (`listPrices`)
+- GET /v1/prices: List prices (`listPrices`) [needs `public:billing`; 403 without it]
 - GET /v1/balance: Get balance (`getBalance`)
 - PATCH /v1/balance: Change auto-recharge (`updateBalance`) [needs `public:billing`]
 - POST /v1/balance/card-link: Create link to add a card (`createCardLink`) [a person types the card; needs `public:billing`; no `Idempotency-Key`; never replaces an existing default card]
@@ -337,7 +337,7 @@ X-API-Key: pc_live_1234567890abcdef
 
 Key facts:
 
-- Keys carry up to four permissions: `public:read` (GET, HEAD), `public:write` (POST, PATCH, PUT), `public:delete` (every DELETE, which also needs `public:write`), and `public:billing` (`POST /balance/add-funds`, `POST /balance/card-link` and `PATCH /balance`, which also need `public:write`; chosen at key creation by someone who can manage payment methods). New keys get read and write; delete is opt-in when the human creates the key and requires write. Permissions cannot be edited; ask the operator for a new key. Each request needs only the permission for its method: GET and HEAD need `public:read`, POST, PATCH and PUT need `public:write`, DELETE needs `public:write` and `public:delete`. A write does not need `public:read`: a write-only key can create and change things but cannot read, so do not expect to GET with it. The exception is creating or changing a webhook endpoint, which needs `public:read` too. A key missing the permission gets 403 "Insufficient permissions".
+- Keys carry up to four permissions: `public:read` (GET, HEAD), `public:write` (POST, PATCH, PUT), `public:delete` (every DELETE, which also needs `public:write`), and `public:billing` (`POST /balance/add-funds`, `POST /balance/card-link`, `PATCH /balance` and `GET /prices`; granted only with `public:write`, so a read-only key cannot list prices; chosen at key creation by someone who can manage payment methods). New keys get read and write; delete is opt-in when the human creates the key and requires write. Permissions cannot be edited; ask the operator for a new key. Apart from those billing calls, each request needs only the permission for its method: GET and HEAD need `public:read`, POST, PATCH and PUT need `public:write`, DELETE needs `public:write` and `public:delete`. A write does not need `public:read`: a write-only key can create and change things but cannot read, so do not expect to GET with it. The exception is creating or changing a webhook endpoint, which needs `public:read` too. A key missing the permission gets 403 "Insufficient permissions".
 - Keys are prefixed `pc_live_`.
 - Key provisioning is human-initiated. A person generates keys in the dashboard at <https://app.politicalcomms.com/> under Admin → Settings → API and webhooks. An agent cannot create another key for an existing account; ask the operator. If the person has no account yet, `POST /v1/signups` opens one and hands over a first key after they confirm by email (see "No account yet").
 - Keys are shown once at creation. Store them in a secret manager immediately.

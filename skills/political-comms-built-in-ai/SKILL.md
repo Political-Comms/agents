@@ -18,7 +18,7 @@ The platform can write texts and email, summarize a sent project, and draft repl
 
 - **Retrying a charge.** Adding funds (`POST /balance/add-funds`), buying a domain (`POST /domains` with `purchase: true` and `expected_total`) and writing an email (`POST /generations` with `kind: email_template`) need an `Idempotency-Key` you choose and keep. After a timeout, a `409 IDEMPOTENCY_CONFLICT` or an unconfirmed answer (such as `502 PAYMENT_UNCONFIRMED`), send the same request again, unchanged, with the same key. A new key can charge twice.
 - **Price check.** A domain purchase without `expected_total` answers with the price and buys nothing. Send no `Idempotency-Key` on that call; the purchase gets a key of its own.
-- **Billing permission.** Adding funds and changing auto-recharge (`PATCH /balance`) need a key with `public:billing` as well as `public:write`.
+- **Billing permission.** Adding funds, changing auto-recharge (`PATCH /balance`) and listing prices (`GET /prices`) need a key with `public:billing`, which is granted only with `public:write`, so a read-only key cannot list prices.
 - **Registration.** Submitting a brand, 10DLC campaign, Campaign Verify request or toll-free verification sends it to a carrier or registry. Brand, campaign and Campaign Verify submits charge a fee (so does vetting with `type: external`); a toll-free submit is free. Confirm with the person before any of them.
 - **One recipient.** To send to one person at a time, use a triggered project (`POST /projects/{id}/recipients`). Broadcast and survey projects send to lists and tags.
 - **Deleting.** The MCP server exposes no tool that deletes, releases or removes; use the SDK, the command line tool or the API.
@@ -26,7 +26,7 @@ The platform can write texts and email, summarize a sent project, and draft repl
 
 ## Write on request: `POST /generations`
 
-Nothing is stored or sent. `Idempotency-Key` is required on every kind; limit 10 a minute per key. Prices are on `GET /prices`.
+Nothing is stored or sent. `Idempotency-Key` is required on every kind; limit 10 a minute per key. Prices are on `GET /prices` (needs `public:billing`).
 
 | `kind` | Send | Get | Cost |
 |--------|------|-----|------|
