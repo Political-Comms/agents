@@ -36,7 +36,7 @@ An email campaign needs a verified sending domain, an active sender, an audience
 8. **Schedule.** Read `blocked` on `GET /email/campaigns/{id}`, confirm the audience and time with the person, then `POST /email/campaigns/{id}/schedule` (no `scheduled_at` sends now). A `200` does not always mean scheduled: read `status`.
 9. **Report.** `GET /email/campaigns/{id}/stats`, `/report`, `/recipients`.
 
-Changing the content, sender or audience of a scheduled campaign returns it to `draft`: test and schedule again. `/pause`, `/resume` and `/unschedule` control a send. Unsubscribes and suppressions always apply; lift one only when the person on it asked to hear from you again. There is no inbound email and no A/B testing.
+Changing the content, sender or audience of a scheduled campaign returns it to `draft`: test and schedule again. `/pause`, `/resume` and `/unschedule` control a send. Editing a paused campaign that requires approval clears the approval: test the new version, let the person decide, `POST /email/campaigns/{id}/approve` (it stays paused), then `/resume`. Until then resume answers `409 EMAIL_CAMPAIGN_APPROVAL_REQUIRED`. Unsubscribes and suppressions always apply; lift one only when the person on it asked to hear from you again. There is no inbound email and no A/B testing.
 
 ## One person at a time
 

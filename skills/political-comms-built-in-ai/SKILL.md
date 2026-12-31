@@ -34,7 +34,7 @@ Nothing is stored or sent. `Idempotency-Key` is required on every kind; limit 10
 | `email_template` | `brief`; optional `brand_colors`, `source_html` to revise | subject, preview line, HTML | one email draft |
 | `report_summary` | `project_id` of a sent project | a summary | free |
 
-An email can take a minute or two: on `409 IDEMPOTENCY_CONFLICT` or a dropped connection, send the same request with the same key. Save it with `POST /email/templates`. Use a broadcast text as `message_text` or in `variants`. Check the facts and links with the person before using anything written.
+An email can take a minute or two and a request waits about 40 seconds: on `409 IDEMPOTENCY_CONFLICT` or a dropped connection, send the same request with the same key. A brief or starting email with a public link shortener or a link to a numeric address is refused. Save it with `POST /email/templates`. Use a broadcast text as `message_text` or in `variants`. Check the facts and links with the person before using anything written.
 
 ## AI replies on a broadcast
 

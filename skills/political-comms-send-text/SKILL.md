@@ -32,7 +32,7 @@ A project is a message, an audience and a sender. Nothing sends until it is test
 4. **Create.** `POST /projects` with `organization_id`, `name`, `protocol`, `message_text`, `brand_id`, `campaign_id`, `phone_number_ids`, and `contact_list_ids` or `tag_ids`. Toll-free takes `channel: toll-free` and `toll_free_verification_id` instead of brand and campaign. Public link shorteners are refused.
 5. **Check.** `GET /projects/{id}/send-check`. Show every warning with its `fix`; warnings never block.
 6. **Test.** `POST /projects/{id}/test` sends real, charged texts to `test_contacts`. Numbers ending 555-0100 through 555-0199 never reach a phone.
-7. **Status.** `GET /projects/{id}` until `ready`. If `awaiting_approval`, the person decides: `POST /projects/{id}/approve` or `/reject`. Do not approve on your own.
+7. **Status.** `GET /projects/{id}` until `ready`. If `awaiting_approval`, the person decides: `POST /projects/{id}/approve` or `/reject`. Do not approve on your own. `409 PROJECT_APPROVERS_PENDING` means a required email approver has not said yes: wait for them, or have an admin remove that approver.
 8. **Schedule.** Confirm the audience size, cost, wording and time with the person, then `POST /projects/{id}/schedule` with `scheduled_at` (with a UTC offset) and `scheduled_timezone`, inside the sending window.
 9. **Follow.** `GET /projects/{id}/stats`. Watch for `paused` and its `pause_reason`, not only `completed`. `POST /projects/{id}/pause` stops a send; scheduling again resumes it.
 
